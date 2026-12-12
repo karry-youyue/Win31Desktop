@@ -1,0 +1,6 @@
+*.o
+*.res
+*.obj
+err.txt
+build_err.txt
+Thumbs.db
