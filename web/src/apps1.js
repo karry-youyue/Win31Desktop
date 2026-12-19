@@ -159,6 +159,7 @@ W.pm = (function () {
           { name: '文件关联', app: 'assoc' },
           { name: '备份与还原', app: 'backup' },
           { name: '辅助功能', app: 'a11y' },
+          { name: 'DDE 会话管理器', app: 'dde' },
           { name: '代码页', app: 'codepage' }
         ]
       },
@@ -168,6 +169,8 @@ W.pm = (function () {
           { name: 'C++ 编辑器', app: 'cppedit' },
           { name: 'C++ 项目', app: 'cppproj' },
           { name: 'Python 编辑器', app: 'pyedit' },
+          { name: '资源编辑器', app: 'resedit' },
+          { name: '对话框编辑器', app: 'dlgedit' },
           { name: '聊天', app: 'chat' }
         ]
       },
