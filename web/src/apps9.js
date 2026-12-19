@@ -265,6 +265,7 @@ W.apps.resedit = function (opts) {
       var g = st[kindName], j;
       for (j = 0; j < cells.length; j++) g.px[j] = cells[j];
       W.save('res.state', st);
+      render();
       return g.px.length;
     },
     state: function () { return { size: st.size, kind: kind, strings: st.strings.length }; },
@@ -316,7 +317,7 @@ W.apps.dlgedit = function (opts) {
   win.body.appendChild(side);
 
   var canvasWrap = W.el('div');
-  canvasWrap.style.cssText = 'position:absolute;left:0;top:36px;bottom:0;right:220px;background:#808080;overflow:auto;padding:14px;';
+  canvasWrap.style.cssText = 'position:absolute;left:0;top:36px;bottom:0;right:238px;background:#808080;overflow:auto;padding:14px;';
   win.body.appendChild(canvasWrap);
 
   var canvas = W.el('div');
