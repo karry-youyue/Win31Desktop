@@ -58,16 +58,37 @@ W.closePop = function () {
   for (i = 0; i < s.length; i++) if (s[i].className === 'on') s[i].className = '';
 };
 
+/* 菜单状态统一表（清单第 9 项）
+   各程序提供 win.menuState() → { 'item.id': {dis:1, chk:1} }，每次弹菜单时统一求值，
+   不再由每个菜单项各自临时判断。 */
+W.menuStateOf = function (win) {
+  var out = {}, src = null, k;
+  if (!win) return out;
+  if (typeof win.menuState === 'function') {
+    try { src = win.menuState() || {}; } catch (e) { src = {}; }
+  }
+  if (src) for (k in src) if (src.hasOwnProperty(k)) out[k] = src[k];
+  if (typeof W.menuExtra === 'function') {
+    try { src = W.menuExtra(win) || {}; } catch (e2) { src = {}; }
+    for (k in src) if (src.hasOwnProperty(k) && !out[k]) out[k] = src[k];
+  }
+  return out;
+};
+
 W.popup = function (x, y, items, owner) {
   W.closePop();
-  var pop = W.el('div', 'pop'), i;
+  var pop = W.el('div', 'pop'), i, stt = W.menuStateOf(owner);
   for (i = 0; i < items.length; i++) {
     var it = items[i];
     if (it === '-' || it === null) { pop.appendChild(W.el('div', 'sep')); continue; }
-    var row = W.el('div', 'it' + (it.disabled ? ' dis' : ''));
-    row.innerHTML = '<span class="k">' + W.esc(it.key || '') + '</span>' + W.esc(it.label);
+    var sp = (it.id && stt[it.id]) ? stt[it.id] : null;
+    var isDis = !!it.disabled || !!(sp && sp.dis);
+    var isChk = !!it.checked || !!(sp && sp.chk);
+    var row = W.el('div', 'it' + (isDis ? ' dis' : ''));
+    row.innerHTML = '<span class="k">' + W.esc(it.key || '') + '</span>' +
+      (isChk ? '<span style="display:inline-block;width:12px">\u2713</span>' : '') + W.esc(it.label);
     row._item = it;
-    if (!it.disabled) {
+    if (!isDis) {
       row.onmouseover = function () { W.hiItem(this); };
       row.onclick = function (e) {
         var itm = this._item;

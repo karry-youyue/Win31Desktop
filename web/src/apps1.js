@@ -103,6 +103,7 @@ W.pm = (function () {
       {
         name: '附件', items: [
           { name: '写字板', app: 'write' },
+          { name: 'OLE 对象容器', app: 'ole' },
           { name: '画图', app: 'paint' },
           { name: '终端', app: 'terminal' },
           { name: '字符映射表', app: 'charmap' },
@@ -158,6 +159,7 @@ W.pm = (function () {
           { name: '屏幕键盘', app: 'osk' },
           { name: '文件关联', app: 'assoc' },
           { name: '备份与还原', app: 'backup' },
+          { name: '软盘工具', app: 'dskflop' },
           { name: '辅助功能', app: 'a11y' },
           { name: 'DDE 会话管理器', app: 'dde' },
           { name: '代码页', app: 'codepage' }
@@ -688,7 +690,7 @@ W.apps.notepad = function (opts) {
         label: '文件(F)', items: [
           { label: '新建', fn: function () { newFile(); } },
           { label: '打开…', fn: function () { openDlg(); } },
-          { label: '保存', key: 'Ctrl+S', fn: function () { save(); } },
+          { label: '保存', key: 'Ctrl+S', id: 'np.save', fn: function () { save(); } },
           { label: '另存为…', fn: function () { saveAs(); } },
           '-',
           { label: '页面设置…', fn: function () { W.alert('页面设置', '网页版不支持打印机，页面设置已省略。'); } },
@@ -697,16 +699,16 @@ W.apps.notepad = function (opts) {
       },
       {
         label: '编辑(E)', items: [
-          { label: '撤消', key: 'Ctrl+Z', fn: function () { try { ta.focus(); document.execCommand('undo', false, null); } catch (e) { } } },
+          { label: '撤消', key: 'Ctrl+Z', id: 'np.undo', fn: function () { try { ta.focus(); document.execCommand('undo', false, null); } catch (e) { } } },
           '-',
-          { label: '剪切', fn: function () { try { ta.focus(); document.execCommand('cut'); } catch (e) { } } },
-          { label: '复制', fn: function () { try { ta.focus(); document.execCommand('copy'); } catch (e) { } } },
-          { label: '粘贴', fn: function () { W.alert('粘贴', '请使用系统快捷键 Ctrl+V 粘贴。'); } },
-          { label: '删除', fn: function () { delSel(); } },
+          { label: '剪切', id: 'np.cut', fn: function () { try { ta.focus(); document.execCommand('cut'); } catch (e) { } } },
+          { label: '复制', id: 'np.copy', fn: function () { try { ta.focus(); document.execCommand('copy'); } catch (e) { } } },
+          { label: '粘贴', id: 'np.paste', fn: function () { W.alert('粘贴', '请使用系统快捷键 Ctrl+V 粘贴。'); } },
+          { label: '删除', id: 'np.del', fn: function () { delSel(); } },
           '-',
-          { label: '全选', fn: function () { ta.focus(); ta.select(); } },
-          { label: '时间/日期', key: 'F5', fn: function () { insertDate(); } },
-          { label: '自动换行', fn: function () { wrap = !wrap; ta.wrap = wrap ? 'soft' : 'off'; ta.style.whiteSpace = wrap ? 'pre-wrap' : 'pre'; } }
+          { label: '全选', id: 'np.all', fn: function () { ta.focus(); ta.select(); } },
+          { label: '时间/日期', key: 'F5', id: 'np.date', fn: function () { insertDate(); } },
+          { label: '自动换行', id: 'np.wrap', fn: function () { wrap = !wrap; ta.wrap = wrap ? 'soft' : 'off'; ta.style.whiteSpace = wrap ? 'pre-wrap' : 'pre'; } }
         ]
       },
       {
@@ -724,7 +726,7 @@ W.apps.notepad = function (opts) {
       {
         label: '搜索(S)', items: [
           { label: '查找…', fn: function () { find(); } },
-          { label: '查找下一个', key: 'F3', fn: function () { findNext(); } }
+          { label: '查找下一个', key: 'F3', id: 'np.findnext', fn: function () { findNext(); } }
         ]
       },
       {
@@ -750,6 +752,22 @@ W.apps.notepad = function (opts) {
   win.body.style.overflow = 'hidden';
   win.body.appendChild(ta);
   var wrap = true;
+  /* 清单第 9 项：菜单状态集中给出，ui.js 每次弹菜单时求值 */
+  win.menuState = function () {
+    var has = (ta.value || '').length > 0;
+    var sel = false;
+    try { sel = ta.selectionStart !== ta.selectionEnd; } catch (e) { sel = false; }
+    return {
+      'np.undo': { dis: !dirty },
+      'np.cut': { dis: !sel },
+      'np.copy': { dis: !sel },
+      'np.del': { dis: !sel && !has },
+      'np.all': { dis: !has },
+      'np.save': { dis: !dirty && !!fileName },
+      'np.wrap': { chk: wrap },
+      'np.findnext': { dis: !(win.data && win.data.lastFind) }
+    };
+  };
 
   ta.onkeydown = function (e) {
     e = e || window.event;

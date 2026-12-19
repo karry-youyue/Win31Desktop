@@ -252,8 +252,14 @@ W.apps.dialup = function (opts) {
       buttons: [
         { label: '确定', pri: true, fn: function () {
           var ip = W.trim(W.$('tip').value);
-          function okAddr(s) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(s); }
-          if (!okAddr(ip)) { W.alert('TCP/IP', 'IP 地址格式应为 192.168.0.10 这样。'); return false; }
+          /* 清单第 4 项：走统一校验框架 */
+          if (!W.valid.form([
+            { el: W.$('tip'), label: 'IP 地址', value: ip, rules: [['req'], ['ip']] },
+            { el: W.$('tmask'), label: '子网掩码', value: W.trim(W.$('tmask').value), rules: [['req'], ['mask']] },
+            { el: W.$('tgw'), label: '默认网关', value: W.trim(W.$('tgw').value), rules: [['ip']], mark: false },
+            { el: W.$('td1'), label: '主 DNS', value: W.trim(W.$('td1').value), rules: [['ip']] },
+            { el: W.$('td2'), label: '备用 DNS', value: W.trim(W.$('td2').value), rules: [['ip']], mark: false }
+          ])) return false;
           tcpip = {
             dhcp: W.$('dhcp').checked ? 1 : 0, ip: ip,
             mask: W.trim(W.$('tmask').value), gw: W.trim(W.$('tgw').value),

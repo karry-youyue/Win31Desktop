@@ -602,14 +602,14 @@ W.apps.files = function (opts) {
         label: '文件(F)', items: [
           { label: '新建文本…', fn: function () { newFile(); } },
           { label: '新建文件夹…', fn: function () { newDir(); } },
-          { label: '打开', fn: function () { openSel(); } },
+          { label: '打开', id: 'fm.open', fn: function () { openSel(); } },
           '-',
-          { label: '复制到另一窗格', fn: function () { transfer('copy'); } },
-          { label: '移动到另一窗格', fn: function () { transfer('move'); } },
+          { label: '复制到另一窗格', id: 'fm.copy', fn: function () { transfer('copy'); } },
+          { label: '移动到另一窗格', id: 'fm.move', fn: function () { transfer('move'); } },
           '-',
-          { label: '删除', key: 'Del', fn: function () { delSel(); } },
-          { label: '重命名…', fn: function () { renSel(); } },
-          { label: '属性…', fn: function () { prop(); } },
+          { label: '删除', key: 'Del', id: 'fm.del', fn: function () { delSel(); } },
+          { label: '重命名…', id: 'fm.ren', fn: function () { renSel(); } },
+          { label: '属性…', id: 'fm.prop', fn: function () { prop(); } },
           '-',
           { label: '查找…', key: 'F3', fn: function () { findDlg(); } },
           '-',
@@ -621,8 +621,8 @@ W.apps.files = function (opts) {
           { label: 'C: 本机文档', fn: function () { setDrive('C'); } },
           { label: 'A: 软盘区', fn: function () { setDrive('A'); } },
           '-',
-          { label: '格式化 A: …', fn: function () { formatA(); } },
-          { label: '磁盘空间…', fn: function () { spaceDlg(); } },
+          { label: '格式化 A: …', id: 'fm.fmta', fn: function () { formatA(); } },
+          { label: '磁盘空间…', id: 'fm.space', fn: function () { spaceDlg(); } },
           '-',
           { label: '网络驱动器…', fn: function () { netDisabled(); } },
           { label: '共享目录…', fn: function () { netDisabled(); } }
@@ -631,10 +631,10 @@ W.apps.files = function (opts) {
       {
         label: '查看(V)', items: [
           { label: '刷新', key: 'F5', fn: function () { renderAll(); } },
-          { label: '双窗格', fn: function () { toggleDual(); } },
-          { label: '目录树', fn: function () { toggleTree(); } },
+          { label: '双窗格', id: 'fm.dual', fn: function () { toggleDual(); } },
+          { label: '目录树', id: 'fm.tree', fn: function () { toggleTree(); } },
           '-',
-          { label: '显示字节数', fn: function () { showSize = !showSize; renderAll(); } },
+          { label: '显示字节数', id: 'fm.size', fn: function () { showSize = !showSize; renderAll(); } },
           { label: '按名称排序', fn: function () { sortMode = 'name'; renderAll(); } },
           { label: '按大小排序', fn: function () { sortMode = 'size'; renderAll(); } },
           { label: '按时间排序', fn: function () { sortMode = 'time'; renderAll(); } }
@@ -682,6 +682,24 @@ W.apps.files = function (opts) {
     wrap.appendChild(pe);
     paneEls.push(pe); listEls.push(le); headEls.push(hd);
   }
+
+  /* 清单第 9 项：选中状态、视图开关统一在一处给出 */
+  win.menuState = function () {
+    var p = panes[active] || panes[0];
+    var has = !!p.sel;
+    return {
+      'fm.open': { dis: !has },
+      'fm.copy': { dis: !has },
+      'fm.move': { dis: !has },
+      'fm.del': { dis: !has },
+      'fm.ren': { dis: !has },
+      'fm.prop': { dis: !has },
+      'fm.dual': { chk: dual },
+      'fm.tree': { chk: treeOn },
+      'fm.size': { chk: showSize },
+      'fm.fmta': { dis: curDrive !== 'A' }
+    };
+  };
 
   var sbar = W.el('div', 'sbar');
   sbar.innerHTML = '<span id="fm_st1">C:\\</span><span id="fm_st2"></span>';
