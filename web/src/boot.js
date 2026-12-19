@@ -114,15 +114,27 @@ W.renderDesktopIcons = function () {
       d.ondblclick = function () { W.launch(ic.key); d.className = 'dicon'; };
 
       W.track(d, {
-        start: function () { return true; },
+        start: function () {
+          /* 清单第 11 项：拖到程序管理器/组窗口就生成程序项 */
+          if (W.dnd) W.dnd.begin({ type: 'prog', app: ic.key, name: ic.name });
+          return true;
+        },
         move: function (dx, dy) {
           var vp = W.viewport();
           var nx = Math.max(0, Math.min(p.x + dx, vp.w - 76));
           var ny = Math.max(0, Math.min(p.y + dy, vp.h - 70));
           d.style.left = nx + 'px';
           d.style.top = ny + 'px';
+          /* 图标跟手，用图标中心当投放指针（触摸/老浏览器也不依赖 mousemove） */
+          if (W.dnd) W.dnd.at(nx + 38, ny + 26);
         },
         end: function () {
+          if (W.dnd && W.dnd.finish()) {
+            /* 被目标接收：图标回到原位，不落盘 */
+            d.style.left = p.x + 'px';
+            d.style.top = p.y + 'px';
+            return;
+          }
           var nx = Math.round(parseInt(d.style.left, 10) / 6) * 6;
           var ny = Math.round(parseInt(d.style.top, 10) / 6) * 6;
           d.style.left = nx + 'px';
@@ -195,6 +207,16 @@ W.showAgreement = function (force) {
 
 /* ---------- 更新公告 ---------- */
 W.CHANGELOG = {
+  '3.1.0.117-web.13': {
+    date: '2026-12-19',
+    items: [
+      '清单第 11 项：桌面图标可以拖到程序管理器——拖到某个组图标上就在那个组里生成同名程序项（重名自动加 (2)），拖到窗口空白处进「主群组」；拖进已打开的组窗口任意位置也一样。松手时若落点没有可接收的目标，图标照常挪位置，不会误建程序项。',
+      '清单第 19 项：文件可以从文件管理器拖出去——拖到组窗口里的程序项上，用这个程序打开该文件；拖到程序管理器/组窗口空白处，按「文件关联」挑程序打开（没关联会提示去设置）；拖进记事本窗口则直接读入内容。',
+      '拖放层是自己写的（`W.dnd`，命中测试 + 蓝色虚线高亮），不依赖 HTML5 drag&drop，所以 IE6 起的旧浏览器、触摸屏都能用；文件行按下即登记载荷，普通单击不受影响。',
+      'F1 帮助新增「拖放」主题，讲清每种投放组合的结果。',
+      '协议升级到 2026-12-19.11：需要重新勾选用户协议与隐私政策，旧同意 cookie 与公告 cookie 同时失效。'
+    ]
+  },
   '3.1.0.117-web.12': {
     date: '2026-12-19',
     items: [

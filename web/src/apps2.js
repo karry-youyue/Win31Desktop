@@ -856,6 +856,11 @@ W.apps.files = function (opts) {
           p.selDir = dn || null;
           markAll();
         };
+        if (fn && W.dnd) {
+          /* 清单第 19 项：把文件行拖出去 */
+          tr.onmousedown = function () { W.dnd.begin({ type: 'file', name: fn, drive: curDrive }); };
+          tr.ondragstart = function () { return false; };
+        }
         tr.ondblclick = function () {
           active = i;
           if (dn) { p.dir = dn; p.sel = null; p.selDir = null; renderAll(); }

@@ -322,6 +322,15 @@ W.apps.progman = function (opts) {
     var grid = W.el('div');
     grid.style.position = 'relative';
     box.appendChild(grid);
+    /* 空白处：先注册（优先级低于后面的组图标），整块 box 都有尺寸 */
+    if (W.dnd) {
+      W.dnd.target(win, box, function (dd) { return dd.type === 'prog' || dd.type === 'file'; },
+        function (dd) {
+          if (dd.type === 'prog') { W.dndAddProg('主群组', dd.app, dd.name); return true; }
+          W.dndOpenFile(dd.name);
+          return true;
+        });
+    }
     for (i = 0; i < g.length; i++) {
       (function (grp, idx) {
         var d = W.el('div', 'dicon');
@@ -329,6 +338,14 @@ W.apps.progman = function (opts) {
         d.style.top = Math.floor(idx / 5) * 74 + 'px';
         d.innerHTML = '<div class="box" style="background:#ffff00">组</div><div class="lbl" style="color:#000">' + W.esc(grp.name) + '</div>';
         d.ondblclick = function () { W.openGroup(grp.name); };
+        if (W.dnd) {
+          W.dnd.target(win, d, function (dd) { return dd.type === 'prog' || dd.type === 'file'; },
+            function (dd) {
+              if (dd.type === 'prog') { W.dndAddProg(grp.name, dd.app, dd.name); return true; }
+              W.dndOpenFile(dd.name);
+              return true;
+            });
+        }
         if (W.ua.touch) {
           var last = 0;
           d.onclick = function () {
@@ -488,6 +505,16 @@ W.openGroup = function (name, opts) {
   area.style.overflow = 'auto';
   win.body.appendChild(area);
 
+  /* 清单第 11/19 项：组窗口区域接收程序图标与文件 */
+  if (W.dnd) {
+    W.dnd.target(win, area, function (dd) { return dd.type === 'prog' || dd.type === 'file'; },
+      function (dd) {
+        if (dd.type === 'prog') { W.dndAddProg(name, dd.app, dd.name); return true; }
+        W.dndOpenFile(dd.name);
+        return true;
+      });
+  }
+
   function render() {
     var g = W.pm.find(name);
     var i;
@@ -502,6 +529,13 @@ W.openGroup = function (name, opts) {
         d.style.top = y + 'px';
         d.innerHTML = W.iconHTML(it.app, 32) + '<div class="lbl" style="color:#000">' + W.esc(it.name) + '</div>';
         d.ondblclick = function () { runItem(it); };
+        if (W.dnd && it.app) {
+          W.dnd.target(win, d, function (dd) { return dd.type === 'file'; }, function (dd) {
+            W.launch(it.app, { key: dd.name, file: dd.name });
+            W.toast('用「' + it.name + '」打开 ' + dd.name);
+            return true;
+          });
+        }
         if (W.ua.touch) {
           var last = 0;
           d.onclick = function () {
@@ -779,6 +813,21 @@ W.apps.notepad = function (opts) {
 
   function setTitle() {
     win.setTitle((fileName || '无标题') + (dirty ? ' *' : '') + ' - 记事本');
+  }
+
+  /* 清单第 19 项：文件拖进记事本窗口就直接读进来 */
+  if (W.dnd) {
+    W.dnd.target(win, win.el, function (dd) { return dd.type === 'file'; }, function (dd) {
+      var r = W.fs.read(dd.name);
+      if (!r) { W.alert('拖放', '读不到 ' + dd.name); return true; }
+      fileName = r.name;
+      ta.value = r.text;
+      dirty = false;
+      win.data.key = fileName;
+      setTitle();
+      W.toast('已打开 ' + fileName);
+      return true;
+    });
   }
 
   function newFile() {
