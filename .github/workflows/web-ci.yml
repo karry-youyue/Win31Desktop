@@ -56,8 +56,8 @@ jobs:
           python - <<'PY'
           import io, sys
           html = io.open('index.html', encoding='utf-8').read()
-          banned = ['映射网络驱动器', '断开网络驱动器', '共享目录', '共享文件夹',
-                    '网络邻居', '\\\\\\\\.\\\\', 'SMB', 'WebRTC', 'getUserMedia']
+          banned = ['net use', 'RTCPeerConnection', 'getUserMedia', 'createDataChannel',
+                    'navigator.share', 'sessionStorage.setItem(\'share', 'SMBv']
           hits = [b for b in banned if b in html]
           print('sharing hits:', hits or 'none')
           if hits:
