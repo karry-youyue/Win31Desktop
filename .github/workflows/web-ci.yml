@@ -1,0 +1,75 @@
+name: web-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/web-ci.yml"
+  pull_request:
+    paths:
+      - "web/**"
+  workflow_dispatch:
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 构建单文件（含自检页）
+        working-directory: web
+        run: python build.py --test
+
+      - name: 构建发布版
+        working-directory: web
+        run: python build.py
+
+      - name: ES3 / 旧浏览器兼容检查（清单第 79 项）
+        working-directory: web
+        run: python tools/es3lint.py
+
+      - name: 零网络护栏（网页端禁止任何网络共享）
+        working-directory: web
+        run: |
+          python - <<'PY'
+          import io, re, sys
+          html = io.open('index.html', encoding='utf-8').read()
+          banned = ['XMLHttpRequest', 'fetch(', 'WebSocket', 'sendBeacon',
+                    'EventSource', 'navigator.geolocation', 'navigator.clipboard']
+          hits = [b for b in banned if b in html]
+          urls = re.findall(r'https?://', html)
+          print('banned-api hits:', hits or 'none')
+          print('external url count:', len(urls))
+          if hits or urls:
+              print('FAIL: 单文件里出现了联网调用或外部地址')
+              sys.exit(1)
+          print('OK: 单文件无任何网络调用与外部链接')
+          PY
+
+      - name: 体积与结构核对
+        working-directory: web
+        run: |
+          python - <<'PY'
+          import io, os, hashlib
+          p = 'index.html'
+          data = io.open(p, 'rb').read()
+          print('bytes:', len(data))
+          print('sha256:', hashlib.sha256(data).hexdigest().upper())
+          html = data.decode('utf-8')
+          assert '<script' in html and 'W.VERSION' in html, '构建产物不完整'
+          print('version-line:', [l for l in html.splitlines() if 'W.VERSION' in l][0].strip())
+          assert len(data) > 400000, '体积明显偏小，可能漏拼了模块'
+          print('OK')
+          PY
+
+      - name: 存档构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: win31web-index
+          path: web/index.html
+          retention-days: 30

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!-- 给老 IE 打上能力标记：样式与布局据此切换（IE6 起） -->
+<!--[if lt IE 9]><script type="text/javascript">document.documentElement.className+=' lt9';</script><![endif]-->
+<!--[if lt IE 7]><script type="text/javascript">document.documentElement.className+=' ie6';</script><![endif]-->
+<!--[if IE 7]><script type="text/javascript">document.documentElement.className+=' ie7';</script><![endif]-->
+<!--[if IE 8]><script type="text/javascript">document.documentElement.className+=' ie8';</script><![endif]-->
+<!--[if IE]><script type="text/javascript">document.documentElement.className+=' useie';</script><![endif]-->
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#008080">
+<title>Win31 Desktop · 网页版</title>
+<style type="text/css">
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#008080;overscroll-behavior:none;}
+body{font-family:"MS Sans Serif",Tahoma,"Microsoft YaHei",SimSun,sans-serif;font-size:12px;color:#000;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;}
+*{box-sizing:content-box;}
+img{border:0;}
+button{font-family:inherit;font-size:12px;}
+/* ---------- 3D 边框 ---------- */
+.raised{border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;background:#c0c0c0;}
+.sunken{border:2px solid;border-color:#808080 #fff #fff #808080;background:#fff;}
+.groove{border:2px solid;border-color:#808080 #fff #fff #808080;background:#c0c0c0;}
+/* ---------- 桌面 ---------- */
+#desk{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;}
+#wallpaper{position:absolute;left:0;top:0;right:0;bottom:0;}
+#icons{position:absolute;left:0;top:0;right:0;bottom:0;}
+.dicon{position:absolute;width:76px;text-align:center;cursor:default;-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.dicon .box{width:34px;height:34px;margin:0 auto;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;line-height:34px;text-align:center;font-size:17px;color:#000;}
+.dicon .lbl{margin-top:2px;color:#fff;font-size:11px;line-height:13px;word-break:break-all;}
+.dicon.sel .lbl{background:#000080;color:#fff;}
+.dicon.sel .box{border-color:#000080 #000080 #000080 #000080;background:#a0a0a0;}
+/* ---------- 窗口 ---------- */
+.win{position:absolute;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;padding:0;z-index:1;}
+.win.act{border-color:#dfdfdf #000 #000 #dfdfdf;}
+.win .tit{position:relative;height:18px;line-height:18px;background:#808080;color:#c0c0c0;padding:0 2px;cursor:default;overflow:hidden;white-space:nowrap;}
+.win.act .tit{background:#000080;color:#fff;}
+.win .tit .sys{position:absolute;left:2px;top:2px;width:16px;height:14px;background:#c0c0c0;border:1px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;text-align:center;line-height:14px;font-size:10px;color:#000;cursor:default;}
+.win .tit .ttl{display:block;margin:0 62px 0 22px;font-weight:bold;overflow:hidden;text-overflow:ellipsis;}
+.win .tit .btns{position:absolute;right:2px;top:2px;}
+.win .tit .btns b{display:block;float:left;width:16px;height:14px;margin-left:1px;background:#c0c0c0;border:1px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;text-align:center;line-height:12px;font-size:10px;font-weight:normal;color:#000;cursor:default;overflow:hidden;}
+.win .mb{height:18px;background:#c0c0c0;border-bottom:1px solid #808080;padding:0 1px;overflow:hidden;white-space:nowrap;}
+.win .mb span{display:inline-block;padding:1px 6px;line-height:16px;cursor:default;}
+.win .mb span.on{background:#000080;color:#fff;}
+.win .ct{position:absolute;left:2px;right:2px;top:38px;bottom:2px;overflow:auto;background:#c0c0c0;}
+.win .ct.nomb{top:20px;}
+.win .grip{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nw-resize;background:#c0c0c0;}
+.win .grip i{position:absolute;background:#808080;}
+/* ---------- 菜单弹出 ---------- */
+.pop{position:absolute;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;padding:2px;z-index:9000;min-width:120px;}
+.pop .it{padding:2px 18px 2px 18px;white-space:nowrap;cursor:default;line-height:16px;}
+.pop .it.hi{background:#000080;color:#fff;}
+.pop .it.dis{color:#808080;}
+.pop .sep{height:1px;margin:2px 2px;background:#808080;border-bottom:1px solid #fff;}
+.pop .it .k{float:right;margin-left:16px;color:#404040;}
+.pop .it.hi .k{color:#fff;}
+/* ---------- 按钮 ---------- */
+.btn{background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;padding:1px 10px;min-width:60px;height:20px;line-height:16px;cursor:default;color:#000;}
+.btn:active{border-color:#000 #dfdfdf #dfdfdf #000;}
+.btn.pri{border-color:#000 #fff #fff #000;font-weight:bold;}
+/* ---------- 通用控件 ---------- */
+input.txt,textarea.txt,select.txt{background:#fff;border:2px solid;border-color:#808080 #fff #fff #808080;padding:1px 2px;font-family:inherit;font-size:12px;}
+textarea.txt{resize:none;overflow:auto;}
+label{line-height:18px;}
+fieldset{border:1px solid #808080;padding:4px 6px;margin:4px 0;}
+legend{padding:0 3px;}
+.tabs{height:20px;border-bottom:1px solid #808080;padding-left:2px;}
+.tabs b{display:inline-block;padding:2px 8px 1px;border:1px solid;border-color:#dfdfdf #404040 #c0c0c0 #dfdfdf;background:#c0c0c0;font-weight:normal;margin-right:2px;cursor:default;}
+.tabs b.on{background:#c0c0c0;border-bottom-color:#c0c0c0;padding-bottom:2px;}
+/* ---------- 状态栏 ---------- */
+.sbar{position:absolute;left:0;right:0;bottom:0;height:18px;border-top:1px solid #fff;background:#c0c0c0;overflow:hidden;}
+.sbar span{display:inline-block;border:1px solid;border-color:#808080 #fff #fff #808080;padding:0 4px;line-height:14px;margin:1px 1px 0 2px;font-size:11px;}
+/* ---------- 任务列表 ---------- */
+.tlist{width:100%;border-collapse:collapse;}
+.tlist td{padding:1px 4px;font-size:12px;}
+.tlist tr.on td{background:#000080;color:#fff;}
+/* ---------- 遮罩层（协议/公告） ---------- */
+.mask{position:absolute;left:0;top:0;right:0;bottom:0;background:#008080;z-index:20000;}
+.mask .dlg{position:absolute;left:50%;top:50%;width:520px;margin-left:-262px;margin-top:-190px;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;}
+.mask .dlg .hd{height:18px;line-height:18px;background:#000080;color:#fff;font-weight:bold;padding:0 3px;}
+.mask .dlg .bd{padding:8px 10px;}
+.mask .dlg .txt{height:170px;overflow:auto;background:#fff;border:2px solid;border-color:#808080 #fff #fff #808080;padding:6px 8px;line-height:18px;font-size:12px;}
+.mask .dlg .ft{padding:6px 10px 10px;text-align:right;}
+.mask .dlg .ft .btn{margin-left:6px;}
+/* ---------- 帮助 ---------- */
+.help h3{margin:8px 0 4px;font-size:13px;}
+.help p{margin:4px 0;line-height:18px;}
+.help ul{margin:2px 0 6px 18px;padding:0;}
+.help li{margin:2px 0;line-height:18px;}
+/* ---------- 移动端 ---------- */
+#launcher{display:none;position:absolute;right:10px;bottom:10px;width:46px;height:46px;line-height:44px;text-align:center;font-size:22px;font-weight:bold;background:#000080;color:#fff;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;z-index:9999;box-shadow:2px 2px 0 #404040;}
+#launcher:active{border-color:#000 #dfdfdf #dfdfdf #000;}
+@media screen and (max-width:640px){
+  .win .ct{top:36px;}
+  .dicon{width:64px;}
+  .dicon .box{width:30px;height:30px;line-height:30px;font-size:15px;}
+  .mask .dlg{width:92%;left:4%;margin-left:0;top:6%;margin-top:0;}
+  .mask .dlg .txt{height:38vh;}
+  .win .tit{height:24px;line-height:24px;}
+  .win .tit .btns b{width:22px;height:19px;line-height:17px;font-size:12px;}
+  .win .tit .sys{height:19px;line-height:18px;width:18px;}
+  .win .tit .ttl{margin:0 76px 0 24px;}
+  .win .ct{top:44px;}
+  .win .grip{width:22px;height:22px;}
+  #launcher{display:block;}
+  .pop .it{padding:6px 18px;}
+  .btn{height:26px;line-height:22px;}
+}
+/* ---------- 触摸 / 移动端：拖动不滚页、点击不缩放 ---------- */
+.win .tit,.win .grip{touch-action:none;-ms-touch-action:none;}
+.win .tit .ttl{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-user-select:none;}
+.win .ct{-webkit-overflow-scrolling:touch;}
+.dicon,.btn,.win .mb span,.pop .it,.win .tit .btns b,.win .tit .sys,#launcher{touch-action:manipulation;-ms-touch-action:manipulation;}
+@media screen and (max-width:640px){
+  .win .tit{touch-action:none;}
+  .pop .it{padding:7px 18px;line-height:18px;}
+  .win .ct{overflow:auto;}
+  /* iOS Safari 会在聚焦字号 <16px 的输入框时自动放大页面，这里统一 16px 避免跳变 */
+  input.txt,textarea.txt,select.txt{font-size:16px;}
+  .win .mb span{font-size:13px;}
+}
+/* IE6 专用补丁（用条件注释加 ie6 类） */
+.ie6 .win .tit{height:20px;}
+.ie6 .pop{width:140px;}
+.ie6 .dicon .lbl{filter:none;}
+
+/* ---------- IE6/7/8：不支持 right/bottom 定位，改走 100% + JS 定量 ---------- */
+.lt9 #desk,.lt9 #wallpaper,.lt9 #icons,.lt9 #wins{right:auto;bottom:auto;width:100%;height:100%;}
+.lt9 .mask{right:auto;bottom:auto;width:100%;height:100%;}
+.lt9 .sbar{right:auto;width:100%;}
+.lt9 .win .ct{right:auto;bottom:auto;}
+.lt9 .win .grip{right:auto;bottom:auto;}
+.lt9 .win .tit .btns{right:auto;}
+.lt9 .pop{min-width:0;}
+.lt9 .card,.lt9 .slot{filter:none;}
+/* IE8 及更早：不支持 rgba/渐变/圆角阴影，退成纯色（避免白块） */
+.lt9 .card.back{background:#004080;}
+.lt9 .slot{border:1px dashed #e0e0e0;}
+.lt9 .card{box-shadow:none;border-radius:0;}
+/* 老 IE 的 input 高度更矮，统一一点 */
+.lt9 input.txt,.lt9 textarea.txt,.lt9 select.txt{height:auto;}
+
+/* 纸牌 */
+.card{position:absolute;width:62px;height:86px;background:#fff;border:1px solid #303030;border-radius:3px;box-sizing:border-box;padding:2px 3px;cursor:pointer;overflow:hidden;font-family:"MS Sans Serif",Tahoma,Arial,sans-serif;box-shadow:0 1px 0 rgba(0,0,0,.3);}
+.card .rk{font-size:13px;font-weight:bold;line-height:14px;}
+.card .st{font-size:14px;line-height:15px;}
+.card .big{font-size:26px;line-height:30px;text-align:center;}
+.card.back{background:#004080;background-image:repeating-linear-gradient(45deg,#004080 0 4px,#3a76b8 4px 8px);border-color:#00203f;}
+.card.sel{outline:2px solid #ffff00;outline-offset:-1px;}
+.slot{position:absolute;width:62px;height:86px;border:1px dashed rgba(255,255,255,.6);border-radius:3px;box-sizing:border-box;}
+#minbar{display:none;position:absolute;left:4px;bottom:4px;right:150px;z-index:600;}
+#minbar .mico{display:inline-block;width:70px;text-align:center;cursor:default;vertical-align:bottom;margin:0 3px 2px 0;}
+#minbar .mico .box{width:30px;height:30px;margin:0 auto;border:2px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;line-height:30px;text-align:center;font-size:15px;color:#000;}
+#minbar .mico .lbl{margin-top:2px;color:#fff;font-size:11px;line-height:13px;word-break:break-all;}
+#minbar .mico:active .box{border-color:#404040 #dfdfdf #dfdfdf #404040;}
+.lt9 #minbar{right:auto;bottom:auto;}
+.prog{height:14px;border:1px solid #808080;background:#fff;margin:6px 0;}
+.prog i{display:block;height:100%;background:#000080;width:0;}
+/* 屏幕键盘 / 拼图 */
+.kbd{font-family:Tahoma,'MS Sans Serif',sans-serif;}
+.kbd b{display:inline-block;min-width:22px;height:22px;line-height:20px;margin:2px 1px;text-align:center;font-weight:normal;font-size:12px;background:#c0c0c0;border:1px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;cursor:default;-webkit-user-select:none;-moz-user-select:none;user-select:none;}
+.kbd b:active{border-color:#404040 #dfdfdf #dfdfdf #404040;}
+.kbd b.w44{min-width:44px;} .kbd b.w64{min-width:64px;}
+.pzwrap{text-align:center;background:#c0c0c0;}
+.pz{display:inline-block;background:#000;padding:3px;margin-top:4px;}
+.pz table{border-collapse:separate;border-spacing:2px;margin:0 auto;}
+.pz td{width:54px;height:54px;line-height:54px;text-align:center;font-size:20px;background:#c0c0c0;color:#000;border:1px solid;border-color:#dfdfdf #404040 #404040 #dfdfdf;cursor:default;-webkit-user-select:none;-moz-user-select:none;user-select:none;padding:0;}
+.pz td.bl{background:#000;border:1px solid #000;color:#000;}
+.pz td.ok{background:#008000;color:#fff;}
+.lt9 .pz td{width:52px;height:52px;line-height:52px;}
+/* 键盘焦点框（第 10 项）：可见但不刺眼 */
+.win :focus, #icons :focus{outline:1px dotted #000;outline-offset:-2px;}
+.pop .it:focus{background:#000080;color:#fff;}
+
+/* 麻将牌 */
+.mj{position:absolute;width:42px;height:52px;background:#f7f3e3;border:1px solid #6b6b4a;border-radius:3px;
+  box-shadow:1px 1px 0 #4b4b30;text-align:center;font-size:15px;font-weight:bold;color:#202020;
+  line-height:52px;cursor:pointer;box-sizing:border-box;}
+.mj span{display:block;line-height:52px;}
+.mj.free{background:#fffdf2;}
+.mj:not(.free){background:#cfcbb8;color:#8a8a7a;cursor:default;}
+.mj.sel{outline:2px solid #ffd400;outline-offset:-2px;background:#fff8c0;}
+.mj.hint{outline:2px solid #00c0ff;outline-offset:-2px;}
+.lt9 .mj{box-shadow:none;}
+/* 扑克小牌 */
+.pcard{position:absolute;background:#fff;border:1px solid #303030;border-radius:2px;box-sizing:border-box;
+  padding:1px 2px;text-align:left;}
+.pcard.sel{outline:2px solid #ffd400;outline-offset:-2px;}
+.pback{position:absolute;width:26px;height:38px;background:#004080;border:1px solid #00203f;border-radius:2px;}
+.lt9 .pback{background:#004080;}
+
+/* 高对比配色（第 41 项） */
+body.hc{background:#000;}
+body.hc #desk{background:#000 !important;}
+body.hc .win{background:#000;color:#ffff00;border-color:#ffff00 #808000 #808000 #ffff00;}
+body.hc .win .tit{background:#000080;color:#ffff00;}
+body.hc .win .mb{background:#000;color:#ffff00;}
+body.hc .win .mb span:hover{background:#ffff00;color:#000;}
+body.hc .win .ct,body.hc .win .body{background:#000;color:#ffff00;}
+body.hc .sunken,body.hc .win input,body.hc .win textarea,body.hc .win select{background:#000;color:#00ff00;border-color:#ffff00;}
+body.hc .tlist td,body.hc .tlist th{color:#ffff00;background:#000;}
+body.hc .tlist tr:hover td{background:#000080;}
+body.hc .sbar{background:#000;color:#ffff00;}
+body.hc .dicon span,body.hc .icon span{color:#ffff00;}
+body.hc .pop{background:#000;border-color:#ffff00;}
+body.hc .pop .it{color:#ffff00;}
+body.hc .pop .it:hover{background:#ffff00;color:#000;}
+body.hc .mask{background:#000;}
+body.hc .dlg{background:#000;color:#ffff00;}
+body.hc .btn{background:#000;color:#ffff00;border-color:#ffff00 #808000 #808000 #ffff00;}
+body.hc .card{background:#ffffe0;color:#000;}
+</style>
+</head>
+<body>
+<div id="desk">
+  <div id="wallpaper"></div>
+  <div id="icons"></div>
+  <div id="wins"></div>
+  <div id="minbar"></div>
+  <div id="launcher" title="程序">≡</div>
+</div>
+<script type="text/javascript">
