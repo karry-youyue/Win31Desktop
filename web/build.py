@@ -18,6 +18,7 @@ PARTS = [
     ("src/apps5.js", True),
     ("src/apps6.js", True),
     ("src/apps7.js", True),
+    ("src/apps8.js", True),
     ("src/boot.js", True),
     ("src/tail.html", False),
 ]

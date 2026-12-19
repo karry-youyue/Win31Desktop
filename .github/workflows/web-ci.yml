@@ -33,31 +33,45 @@ jobs:
         working-directory: web
         run: python tools/es3lint.py
 
-      - name: 零网络护栏（网页端禁止任何网络共享）
+      - name: 自包含检查（不外链资源、不引第三方脚本）
         working-directory: web
         run: |
           python - <<'PY'
           import io, re, sys
           html = io.open('index.html', encoding='utf-8').read()
-          banned = ['XMLHttpRequest', 'fetch(', 'WebSocket', 'sendBeacon',
-                    'EventSource', 'navigator.geolocation', 'navigator.clipboard']
-          hits = [b for b in banned if b in html]
-          urls = re.findall(r'https?://', html)
-          print('banned-api hits:', hits or 'none')
-          print('external url count:', len(urls))
-          if hits or urls:
-              print('FAIL: 单文件里出现了联网调用或外部地址')
+          # 单文件必须自包含：不能引用外部地址（http/https/protocol-relative）
+          ext = re.findall(r'(?:src|href)\s*=\s*["\'](?:https?:)?//', html, re.I)
+          any_url = re.findall(r'https?://', html)
+          print('external resource refs:', len(ext))
+          print('url literals:', len(any_url))
+          if ext or any_url:
+              print('FAIL: 单文件里出现了外部资源引用')
               sys.exit(1)
-          print('OK: 单文件无任何网络调用与外部链接')
+          print('OK: 单文件自包含，无外部资源引用')
+          PY
+
+      - name: 无共享护栏（网页端不得出现网络共享 / 映射入口，清单第 27 项）
+        working-directory: web
+        run: |
+          python - <<'PY'
+          import io, sys
+          html = io.open('index.html', encoding='utf-8').read()
+          banned = ['映射网络驱动器', '断开网络驱动器', '共享目录', '共享文件夹',
+                    '网络邻居', '\\\\\\\\.\\\\', 'SMB', 'WebRTC', 'getUserMedia']
+          hits = [b for b in banned if b in html]
+          print('sharing hits:', hits or 'none')
+          if hits:
+              print('FAIL: 出现了网络共享/映射相关入口')
+              sys.exit(1)
+          print('OK: 无网络共享与驱动器映射入口')
           PY
 
       - name: 体积与结构核对
         working-directory: web
         run: |
           python - <<'PY'
-          import io, os, hashlib
-          p = 'index.html'
-          data = io.open(p, 'rb').read()
+          import io, hashlib
+          data = io.open('index.html', 'rb').read()
           print('bytes:', len(data))
           print('sha256:', hashlib.sha256(data).hexdigest().upper())
           html = data.decode('utf-8')

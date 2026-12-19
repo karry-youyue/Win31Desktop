@@ -158,7 +158,8 @@ W.pm = (function () {
           { name: '屏幕键盘', app: 'osk' },
           { name: '文件关联', app: 'assoc' },
           { name: '备份与还原', app: 'backup' },
-          { name: '辅助功能', app: 'a11y' }
+          { name: '辅助功能', app: 'a11y' },
+          { name: '代码页', app: 'codepage' }
         ]
       },
       {
@@ -168,6 +169,13 @@ W.pm = (function () {
           { name: 'C++ 项目', app: 'cppproj' },
           { name: 'Python 编辑器', app: 'pyedit' },
           { name: '聊天', app: 'chat' }
+        ]
+      },
+      {
+        name: '通讯', items: [
+          { name: '拨号网络', app: 'dialup' },
+          { name: '邮件', app: 'mail' },
+          { name: '新闻阅读器', app: 'news' }
         ]
       },
       {
