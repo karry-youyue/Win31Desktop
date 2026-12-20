@@ -25392,7 +25392,7 @@ static void HostApiInit() {
 	g_hostApi.Log = HostLogText;
 	g_hostApi.IniGet = HostIniGet;
 	g_hostApi.desktop = g_hDesktop;
-	g_hostApi.version = "3.1.0.117";
+	g_hostApi.version = "3.1.0.118";
 	g_hostApiReady = true;
 }
 
