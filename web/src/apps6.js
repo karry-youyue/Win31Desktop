@@ -549,7 +549,10 @@ W.apps.backup = function (opts) {
     } catch (e) { ok = false; }
     if (ok) msg.innerHTML = '已导出 ' + name + '（' + Math.round(txt.length / 1024) + ' KB，' + c.count + ' 项）。';
     else msg.innerHTML = '这个浏览器不支持直接下载，备份内容已放在上面的文本框里，请全选复制保存。';
-    W.toast('备份：已生成 ' + c.count + ' 项');
+    /* 存档位：这份已经备份过了，把文件上的 A 清掉 */
+    var cleared = W.fs.clearArchive ? W.fs.clearArchive() : 0;
+    if (cleared) msg.innerHTML += '<br>已清除 ' + cleared + ' 个文件的存档位（A）。';
+    W.toast('备份：已生成 ' + c.count + ' 项' + (cleared ? '，清除 ' + cleared + ' 个存档位' : ''));
   }
 
   function importText() {

@@ -82,6 +82,44 @@ W.desktopIcons = [
   { key: 'help', name: '帮助' }
 ];
 
+/* 清单第 1 项：网格对齐与拖动参考线（桌面图标 / 组窗口程序项共用） */
+W.snap = {
+  on: function () { return W.get('desk.snap', '1') !== '0'; },
+  guide: function () { return W.get('desk.guide', '1') !== '0'; },
+  set: function (o) {
+    if (o && o.on != null) W.set('desk.snap', o.on ? '1' : '0');
+    if (o && o.guide != null) W.set('desk.guide', o.guide ? '1' : '0');
+  },
+  toggle: function () { this.set({ on: !this.on() }); return this.on(); }
+};
+
+/* 参考线：两条 1px 蓝色虚线，跟着拖动中的图标走 */
+W.snap.guides = function (host) {
+  if (!host) return null;
+  var g = host.__guides;
+  if (g && g.v && g.v.parentNode === host) return g;
+  var v = W.el('div'), h = W.el('div');
+  var base = 'position:absolute;display:none;pointer-events:none;z-index:9;';
+  v.style.cssText = base + 'top:0;bottom:0;width:0;border-left:1px dashed #000080;';
+  h.style.cssText = base + 'left:0;right:0;height:0;border-top:1px dashed #000080;';
+  host.appendChild(v);
+  host.appendChild(h);
+  host.__guides = { v: v, h: h };
+  return host.__guides;
+};
+W.snap.showGuide = function (host, x, y) {
+  var g = W.snap.guides(host);
+  if (!g) return;
+  g.v.style.left = x + 'px'; g.v.style.display = 'block';
+  g.h.style.top = y + 'px'; g.h.style.display = 'block';
+};
+W.snap.hideGuide = function (host) {
+  var g = host && host.__guides;
+  if (!g) return;
+  g.v.style.display = 'none';
+  g.h.style.display = 'none';
+};
+
 W.renderDesktopIcons = function () {
   var box = W.$('icons'), i;
   box.innerHTML = '';
@@ -123,20 +161,29 @@ W.renderDesktopIcons = function () {
           var vp = W.viewport();
           var nx = Math.max(0, Math.min(p.x + dx, vp.w - 76));
           var ny = Math.max(0, Math.min(p.y + dy, vp.h - 70));
+          if (W.snap.on()) {
+            nx = Math.round(nx / 6) * 6;
+            ny = Math.round(ny / 6) * 6;
+            if (W.snap.guide()) W.snap.showGuide(box, nx + 38, ny + 26);
+          } else {
+            nx = Math.round(nx);
+            ny = Math.round(ny);
+          }
           d.style.left = nx + 'px';
           d.style.top = ny + 'px';
           /* 图标跟手，用图标中心当投放指针（触摸/老浏览器也不依赖 mousemove） */
           if (W.dnd) W.dnd.at(nx + 38, ny + 26);
         },
         end: function () {
+          W.snap.hideGuide(box);
           if (W.dnd && W.dnd.finish()) {
             /* 被目标接收：图标回到原位，不落盘 */
             d.style.left = p.x + 'px';
             d.style.top = p.y + 'px';
             return;
           }
-          var nx = Math.round(parseInt(d.style.left, 10) / 6) * 6;
-          var ny = Math.round(parseInt(d.style.top, 10) / 6) * 6;
+          var nx = parseInt(d.style.left, 10), ny = parseInt(d.style.top, 10);
+          if (W.snap.on()) { nx = Math.round(nx / 6) * 6; ny = Math.round(ny / 6) * 6; }
           d.style.left = nx + 'px';
           d.style.top = ny + 'px';
           var pp = W.load('desk.pos2', {});
@@ -207,6 +254,19 @@ W.showAgreement = function (force) {
 
 /* ---------- 更新公告 ---------- */
 W.CHANGELOG = {
+  '3.1.0.117-web.14': {
+    date: '2026-12-20',
+    items: [
+      '清单第 70 项：新增统一的空闲调度器 W.idle——时钟、扫雷计时、系统监视器采样这些周期活都挂在同一条队列上（every/after/un/stats），每帧最多花 10ms，没有到期任务就直接睡到下一个到期点，不再各开一个 setInterval 空转。系统监视器底部会显示「调度器：N 个周期任务 · M 帧 · K 次执行 · 单次最长 x ms」。',
+      '清单第 18 项：文件属性真正可改——文件管理器「文件 → 属性」现在是真对话框，可勾选 只读 / 隐藏 / 存档，属性串按 R-A、RHA 这样显示；只读文件禁止写入、改名和删除（删除会先提示），改动内容会自动置存档位 A。',
+      '清单第 18 项：文件管理器「查看 → 显示隐藏文件」可以开关隐藏文件（H），状态记在本地，下次打开保持。',
+      '清单第 1 项：桌面图标和组窗口里的程序项可以对齐网格（控制面板 → 显示 → 拖动时对齐到网格），并可选「拖动时显示参考线」——拖动那条会显示两条蓝色虚线辅助对齐。',
+      '清单第 20 项：回收站有容量上限（默认 64 KB，可在「选项 → 设置容量上限…」改），显示占用条；超出上限自动清掉最旧的项目，也可以手动「立即按上限清理」。备份导出成功后会清掉所有文件的存档位。',
+      '清单第 71 项：鼠标拖动与自绘拖动都改用节流重绘（W.throttle，约 16ms 一帧），拖窗口、拖图标不再每个 mousemove 全量重画；W.debounce 也一并备好给后续用。',
+      'F1 帮助新增四个主题：文件属性与只读、回收站容量上限、网格对齐与参考线、空闲队列与节流；文件管理器帮助补了属性与隐藏文件一句。',
+      '协议升级到 2026-12-19.12：需要重新勾选用户协议与隐私政策，旧同意 cookie 与公告 cookie 同时失效。'
+    ]
+  },
   '3.1.0.117-web.13': {
     date: '2026-12-19',
     items: [

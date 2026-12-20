@@ -94,6 +94,7 @@ W.fs = (function () {
       if (v[i].isdir) continue;
       if (v[i].name === name && normDir(v[i].dir || '') === dir && (v[i].drive || 'C') === (drive || 'C')) { rec = v[i]; break; }
     }
+    if (rec && rec.at && rec.at.ro) return null;      /* 只读文件不许改 */
     if (!rec) { rec = { name: name, text: '', size: 0, mtime: '', dir: dir, drive: drive || 'C' }; v.push(rec); }
     rec.text = text;
     rec.size = text.length;
@@ -123,6 +124,7 @@ W.fs = (function () {
     name = String(name).toUpperCase();
     var v = files(), i, rec = null;
     for (i = 0; i < v.length; i++) if (v[i].name === name) { rec = v[i]; break; }
+    if (rec && rec.at && rec.at.ro) return null;      /* 只读文件不许改 */
     if (!rec) { rec = { name: name, text: '', size: 0, mtime: '' }; v.push(rec); }
     rec.text = text;
     rec.size = text.length;
@@ -137,10 +139,12 @@ W.fs = (function () {
     var v = files(), t = W.load('fs.trash', []), i;
     for (i = 0; i < v.length; i++) {
       if (v[i].name === name) {
+        if (v[i].at && v[i].at.ro) return false;
         t.push({ name: v[i].name, text: v[i].text, size: v[i].size, mtime: v[i].mtime, deleted: W.dateStr() });
         v.splice(i, 1);
         saveFiles(v);
         W.save('fs.trash', t);
+        if (api.trimTrash) api.trimTrash();
         return true;
       }
     }
@@ -189,10 +193,12 @@ W.fs = (function () {
     for (i = 0; i < v.length; i++) {
       if (v[i].isdir) continue;
       if (v[i].name === name && normDir(v[i].dir || '') === dir && (v[i].drive || 'C') === (drive || 'C')) {
+        if (v[i].at && v[i].at.ro) return false;
         t.push({ name: v[i].name, text: v[i].text, size: v[i].size, mtime: v[i].mtime, deleted: W.dateStr() });
         v.splice(i, 1);
         saveFiles(v);
         W.save('fs.trash', t);
+        if (api.trimTrash) api.trimTrash();
         return true;
       }
     }
@@ -295,6 +301,7 @@ W.fs = (function () {
     for (i = 0; i < v.length; i++) {
       if (v[i].isdir) continue;
       if (v[i].name === name && api.normDir(v[i].dir || '') === dir && (v[i].drive || 'C') === (drive || 'C')) {
+        if (v[i].at && v[i].at.ro) return null;        /* 目标只读，不许覆盖 */
         if (!over) return null;
         v[i].text = rec.text || '';
         v[i].size = (rec.text || '').length;
@@ -382,3 +389,100 @@ W.fs = (function () {
   };
 })(W.fs);
 
+/* ==========================================================================
+   fs.js 扩展（web.14）：文件属性位 + 回收站容量上限
+   清单第 18 项（只读/隐藏/存档）与第 20 项（容量上限、自动清理）
+   ========================================================================== */
+(function (api) {
+  function files() { return W.load('fs.files', []); }
+  function saveFiles(v) { W.save('fs.files', v); }
+  function tr() { return W.load('fs.trash', []); }
+
+  /* ---------- 属性位 ---------- */
+  api.at = function (rec) {
+    if (!rec.at) return { ro: 0, hid: 0, arc: 1 };
+    return { ro: rec.at.ro ? 1 : 0, hid: rec.at.hid ? 1 : 0, arc: rec.at.arc ? 1 : 0 };
+  };
+
+  api.attrStr = function (rec) {
+    var a = api.at(rec);
+    return (a.ro ? 'R' : '-') + (a.hid ? 'H' : '-') + (a.arc ? 'A' : '-');
+  };
+
+  api.isRO = function (rec) { return !!api.at(rec).ro; };
+  api.isHidden = function (rec) { return !!api.at(rec).hid; };
+
+  /* 按“驱动器 + 目录 + 名字”设属性；at 只需给要改的位 */
+  api.setAttr = function (drive, dir, name, at) {
+    dir = api.normDir(dir || '');
+    name = String(name).toUpperCase();
+    var v = files(), i, r = null;
+    for (i = 0; i < v.length; i++) {
+      if (v[i].isdir) continue;
+      if (v[i].name === name && api.normDir(v[i].dir || '') === dir && (v[i].drive || 'C') === (drive || 'C')) { r = v[i]; break; }
+    }
+    if (!r) return false;
+    r.at = {
+      ro: (at && at.ro != null) ? (at.ro ? 1 : 0) : api.at(r).ro,
+      hid: (at && at.hid != null) ? (at.hid ? 1 : 0) : api.at(r).hid,
+      arc: (at && at.arc != null) ? (at.arc ? 1 : 0) : api.at(r).arc
+    };
+    saveFiles(v);
+    return true;
+  };
+
+  /* 写盘/改名时维护存档位：内容变了就置 A */
+  function touchArc(rec) {
+    var a = api.at(rec);
+    rec.at = { ro: a.ro, hid: a.hid, arc: 1 };
+  }
+  api.touchArc = touchArc;
+
+  /* 备份完成后清存档位（只清传到备份里的文件） */
+  api.clearArchive = function (drive) {
+    var v = files(), i, n = 0;
+    for (i = 0; i < v.length; i++) {
+      if (v[i].isdir) continue;
+      if (drive && (v[i].drive || 'C') !== drive) continue;
+      if (api.at(v[i]).arc) { v[i].at = { ro: api.at(v[i]).ro, hid: api.at(v[i]).hid, arc: 0 }; n++; }
+    }
+    saveFiles(v);
+    return n;
+  };
+
+  /* ---------- 回收站容量 ---------- */
+  api.trashCap = function () {
+    var v = parseInt(W.get('fs.trashCap', '65536'), 10);
+    if (isNaN(v) || v < 4096) v = 65536;
+    return v;
+  };
+
+  api.trashSpace = function () {
+    var t = tr(), i, bytes = 0;
+    for (i = 0; i < t.length; i++) bytes += (t[i].text ? t[i].text.length : 0);
+    return { count: t.length, bytes: bytes, cap: api.trashCap() };
+  };
+
+  /* 超出上限就从最旧的开始丢（数组顺序即入站顺序） */
+  api.trimTrash = function (silent) {
+    var t = tr(), cap = api.trashCap(), i, bytes = 0, drop = 0;
+    for (i = 0; i < t.length; i++) bytes += (t[i].text ? t[i].text.length : 0);
+    while (bytes > cap && t.length) {
+      bytes -= (t[0].text ? t[0].text.length : 0);
+      t.shift();
+      drop++;
+    }
+    if (drop) {
+      W.save('fs.trash', t);
+      if (!silent && W.toast) W.toast('回收站超出 ' + Math.round(cap / 1024) + ' KB，已自动清理 ' + drop + ' 个最旧项目');
+    }
+    return drop;
+  };
+
+  api.setTrashCap = function (bytes) {
+    bytes = Math.max(4096, parseInt(bytes, 10) || 65536);
+    W.set('fs.trashCap', String(bytes));
+    api.trimTrash();
+    return bytes;
+  };
+})(W.fs);

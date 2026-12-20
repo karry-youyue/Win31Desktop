@@ -163,14 +163,54 @@ W.HELP = {
       '<li><b>查找（F3）</b>：可按名称通配（*.*、*.TXT、A?C.*）或文件内容关键字搜索；范围可选当前驱动器或所有驱动器，' +
       '可勾选「含子目录」；结果双击直接定位并打开。</li>' +
       '<li><b>磁盘 → 磁盘空间</b>：显示 C:（虚拟 2 MB）与 A:（虚拟 1.44 MB）的已用/剩余、文件数与目录数。</li>' +
-      '<li>磁盘 → 格式化 A:：清空虚拟软盘区（不影响本机磁盘）。</li></ul>' +
+      '<li>磁盘 → 格式化 A:：清空虚拟软盘区（不影响本机磁盘）。</li>' +
+      '<li><b>属性（R/H/A）</b>：只读保护、隐藏文件、存档位，详见「文件属性与只读」主题；' +
+      '「查看 → 显示隐藏文件」控制 H 文件是否出现在列表里。</li></ul>' +
       '<h3>数据位置与安全</h3><p>所有文件存在你自己的浏览器本地存储里，按本机身份隔离：刷新不丢，换浏览器就看不到。' +
       '显示的大小与时间来自网页记录，不是真实磁盘信息。</p>' +
       '<p><b>本网页版不提供网络共享、网络驱动器映射</b>：菜单里的「网络驱动器…/共享目录…」点击只会给出停用说明。</p>'
   },
+  'attr': {
+    t: '文件属性与只读',
+    h: '<h3>三个属性位</h3><p>文件管理器里「文件 → 属性…」会打开属性对话框，除了名称/位置/大小/时间，还能改三个属性位，' +
+      '和 DOS 的 ATTRIB 一一对应：</p><ul>' +
+      '<li><b>R 只读</b>：置位后不能写、不能改名、不能删除、也不能被复制覆盖。记事本保存到只读文件会失败并提示；' +
+      '要改就先回属性对话框取消 R。</li>' +
+      '<li><b>H 隐藏</b>：置位后默认不在文件列表里出现。要看它，勾「查看 → 显示隐藏文件」（状态按用户记住）。</li>' +
+      '<li><b>A 存档</b>：内容一改动就自动置位；备份程序导出成功后会清掉 A，用来表示“这份已经备份过了”。</li></ul>' +
+      '<h3>列表里的写法</h3><p>属性对话框顶部会显示 <b>R-H-A</b> 这样的三位串，置位的位显示字母，没置位显示横线。' +
+      '隐藏文件被显示出来时，列表照常可见但属性串里带 H。</p>'
+  },
   'trash': {
     t: '回收站',
-    h: '<h3>回收站</h3><p>被删除的文件先进入回收站，可以“还原”回文件管理器，也可以“清空”。清空后不可恢复。</p>'
+    h: '<h3>回收站</h3><p>被删除的文件先进入回收站，可以“还原”回文件管理器，也可以“清空”。清空后不可恢复。</p>' +
+      '<h3>容量上限</h3><p>回收站有容量上限，默认 64 KB，窗口顶部有占用条。删除后一旦超出上限，' +
+      '<b>会自动从最旧的项目开始清掉</b>（先入先出），不需要你手动清空。</p>' +
+      '<ul><li>「选项 → 设置容量上限…」改上限（单位 KB，最小 4 KB）；改小会立刻触发一次清理。</li>' +
+      '<li>「选项 → 立即按上限清理」手动跑一次，没超上限会告诉你无需清理。</li>' +
+      '<li>只读文件不能进回收站，先在属性里取消 R。</li></ul>'
+  },
+  'snap': {
+    t: '网格对齐与参考线',
+    h: '<h3>网格对齐</h3><p>桌面图标和组窗口里的程序项拖动时默认对齐网格：桌面按 6 像素、组窗口按 90×68 的格子。' +
+      '对齐后位置会记住，刷新/重开窗口都在原处。</p>' +
+      '<ul><li>组窗口：「选项 → 对齐到网格」带 ✓ 表示开启；关掉后程序项可以停在任意位置，也不会再做位置交换。</li>' +
+      '<li>桌面图标：控制面板 →「显示」页最下面的两个勾选框，「拖动时对齐到网格」「拖动时显示参考线」，点「应用排列设置」生效。</li></ul>' +
+      '<h3>参考线</h3><p>开启参考线后，拖动时会出现一条竖直、一条水平的蓝色虚线，交点就是松手后图标左上角（桌面）' +
+      '或格子左上角（组窗口）要落的位置，方便对齐成一列或一行。松手后参考线自动消失。</p>'
+  },
+  'sched': {
+    t: '空闲队列与节流',
+    h: '<h3>为什么有这个东西</h3><p>每个程序自己开 setInterval，窗口关掉忘了 clear 就会一直在后台跑，多个程序一起跑还会互相抢时间。' +
+      '网页版改成一个统一下的调度器 <b>W.idle</b>：所有周期任务按 key 登记，关窗口时 un(key) 注销即可。</p>' +
+      '<h3>怎么调度</h3><ul>' +
+      '<li>每帧只跑“到期”的任务，一帧最多花 10 ms，超预算的留到下一帧，不卡界面。</li>' +
+      '<li>没有任务到期时用 setTimeout 睡到下一个到期点，不空转。</li>' +
+      '<li>单个任务抛异常只记在这个任务上，不会把整个调度器带死。</li></ul>' +
+      '<h3>节流与防抖</h3><p><b>W.throttle(fn, ms)</b> 把高频调用合并成每 ms 最多一次（首调立即执行），' +
+      '拖放高亮、拖动重绘都走它；<b>W.debounce(fn, ms)</b> 是停止调用 ms 后才执行，适合落盘和搜索。</p>' +
+      '<h3>在哪看</h3><p>系统监视器窗口底部会显示「调度器：N 个周期任务 · M 帧 · K 次执行 · 单次最长 x ms」，' +
+      '数字不正常就说明有任务在超时。</p>'
   },
   'control': {
     t: '控制面板',
@@ -444,12 +484,30 @@ W.apps.control = function (opts) {
     p2.appendChild(sel);
     el.appendChild(p2);
 
+    var snapBox = W.el('div');
+    snapBox.style.marginTop = '10px';
+    snapBox.style.lineHeight = '20px';
+    snapBox.innerHTML = '<div style="margin-bottom:4px">图标排列：</div>' +
+      '<label><input type="checkbox" id="cp_snap"' + (W.snap.on() ? ' checked' : '') + '> 拖动时对齐到网格</label><br>' +
+      '<label><input type="checkbox" id="cp_guide"' + (W.snap.guide() ? ' checked' : '') + '> 拖动时显示参考线</label>';
+    el.appendChild(snapBox);
+
     var info = W.el('div');
     info.style.marginTop = '12px';
     info.style.color = '#404040';
     info.style.lineHeight = '19px';
-    info.innerHTML = '窗口边距、字号与配色遵循 Windows 3.1 原版风格；移动端会自动放大标题栏按钮以便触摸。';
+    info.innerHTML = '窗口边距、字号与配色遵循 Windows 3.1 原版风格；移动端会自动放大标题栏按钮以便触摸。<br>' +
+      '关掉“对齐到网格”后，桌面图标和组窗口内的程序项可以停在任意位置；参考线是拖动时那两条蓝色虚线。';
     el.appendChild(info);
+
+    var applySnap = W.el('button', 'btn');
+    applySnap.innerHTML = '应用排列设置';
+    applySnap.style.marginTop = '8px';
+    applySnap.onclick = function () {
+      W.snap.set({ on: W.$('cp_snap').checked, guide: W.$('cp_guide').checked });
+      W.toast('图标排列设置已保存');
+    };
+    el.appendChild(applySnap);
   }
 
   function pageRefresh(el) {
@@ -635,6 +693,7 @@ W.apps.files = function (opts) {
           { label: '目录树', id: 'fm.tree', fn: function () { toggleTree(); } },
           '-',
           { label: '显示字节数', id: 'fm.size', fn: function () { showSize = !showSize; renderAll(); } },
+          { label: '显示隐藏文件', id: 'fm.hid', fn: function () { showHidden = !showHidden; W.set('fm.showHidden', showHidden ? '1' : '0'); renderAll(); } },
           { label: '按名称排序', fn: function () { sortMode = 'name'; renderAll(); } },
           { label: '按大小排序', fn: function () { sortMode = 'size'; renderAll(); } },
           { label: '按时间排序', fn: function () { sortMode = 'time'; renderAll(); } }
@@ -645,6 +704,7 @@ W.apps.files = function (opts) {
   });
 
   var showSize = true, sortMode = 'name';
+  var showHidden = (W.get('fm.showHidden', '0') === '1');
   var dual = !narrow, treeOn = !narrow;
   var active = 0;
   var panes = [{ dir: '', sel: null }, { dir: '', sel: null }];
@@ -697,6 +757,7 @@ W.apps.files = function (opts) {
       'fm.dual': { chk: dual },
       'fm.tree': { chk: treeOn },
       'fm.size': { chk: showSize },
+      'fm.hid': { chk: showHidden },
       'fm.fmta': { dis: curDrive !== 'A' }
     };
   };
@@ -805,7 +866,11 @@ W.apps.files = function (opts) {
   function paneFiles(p) {
     var arr = W.fs.dirList(p.dir, curDrive), i;
     var out = [];
-    for (i = 0; i < arr.length; i++) if (!arr[i].isdir) out.push(arr[i]);
+    for (i = 0; i < arr.length; i++) {
+      if (arr[i].isdir) continue;
+      if (!showHidden && W.fs.isHidden && W.fs.isHidden(arr[i])) continue;
+      out.push(arr[i]);
+    }
     out.sort(function (a, b) {
       if (sortMode === 'size') return (b.text.length - a.text.length) || (a.name < b.name ? -1 : 1);
       if (sortMode === 'time') return (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0);
@@ -948,8 +1013,13 @@ W.apps.files = function (opts) {
   function delSel() {
     if (!needSel()) return;
     var p = curPane();
+    var rec = W.fs.findIn(p.dir, p.sel, curDrive);
+    if (rec && W.fs.isRO(rec)) {
+      W.alert('删除', '“' + p.sel + '”是只读文件，不能在文件管理器里删除。\n先在「文件 → 属性」取消“只读”。');
+      return;
+    }
     W.confirm('删除', '把“' + p.sel + '”放入回收站？', function () {
-      W.fs.delIn(p.dir, p.sel, curDrive);
+      if (!W.fs.delIn(p.dir, p.sel, curDrive)) { W.alert('删除', '删除失败（只读或已不存在）。'); return; }
       p.sel = null;
       renderAll();
     });
@@ -975,8 +1045,32 @@ W.apps.files = function (opts) {
     }
     var r = W.fs.findIn(p.dir, p.sel, curDrive);
     if (!r) return;
-    W.alert('属性 - ' + r.name, '名称：' + r.name + '\n位置：' + curDrive + ':\\' + (r.dir || '') +
-      '\n大小：' + (r.text ? r.text.length : 0) + ' 字节\n修改时间：' + r.mtime + '\n属性：存档');
+    var a = W.fs.at(r);
+    var html = '<div style="line-height:19px">' +
+      '名称：<b>' + W.esc(r.name) + '</b><br>' +
+      '位置：' + W.esc(curDrive + ':\\' + (p.dir || '')) + '<br>' +
+      '大小：' + (r.text ? r.text.length : 0) + ' 字节　修改时间：' + W.esc(r.mtime) + '<br>' +
+      '属性：<b>' + W.fs.attrStr(r) + '</b>（R 只读 · H 隐藏 · A 存档）</div>' +
+      '<div style="margin-top:8px;line-height:20px">' +
+      '<label><input type="checkbox" id="at_ro"' + (a.ro ? ' checked' : '') + '> 只读（禁止修改、改名与删除）</label><br>' +
+      '<label><input type="checkbox" id="at_hid"' + (a.hid ? ' checked' : '') + '> 隐藏（默认不在文件列表显示）</label><br>' +
+      '<label><input type="checkbox" id="at_arc"' + (a.arc ? ' checked' : '') + '> 存档（内容改动后自动置位，备份后清除）</label>' +
+      '</div>';
+    W.dialog({
+      title: '属性 - ' + r.name, html: html, w: 380, h: 236,
+      buttons: [
+        {
+          label: '确定', pri: true, fn: function () {
+            W.fs.setAttr(curDrive, p.dir, r.name, {
+              ro: W.$('at_ro').checked, hid: W.$('at_hid').checked, arc: W.$('at_arc').checked
+            });
+            p.sel = W.$('at_hid').checked && !showHidden ? null : p.sel;
+            renderAll();
+          }
+        },
+        { label: '取消' }
+      ]
+    });
   }
 
   /* ---------- 复制 / 移动（带进度与冲突处理） ---------- */
@@ -1150,6 +1244,9 @@ W.apps.files = function (opts) {
   layout();
   renderAll();
   W.winObservers.push(renderAll);
+  /* 自测钩子：选中项 / 打开属性对话框（无菜单点击也能验） */
+  win.data.prop = prop;
+  win.data.sel = function () { var p2 = panes[active]; return p2.sel ? (p2.dir + '|' + p2.sel) : ''; };
   return win;
 };
 
@@ -1164,6 +1261,12 @@ W.apps.trash = function (opts) {
         { label: '清空回收站', fn: function () { empty(); } },
         { label: '退出', fn: function () { win.close(); } }
       ] },
+      {
+        label: '选项(O)', items: [
+          { label: '设置容量上限…', fn: function () { setCap(); } },
+          { label: '立即按上限清理', fn: function () { doTrim(); } }
+        ]
+      },
       { label: '帮助(H)', items: [{ label: '帮助主题', key: 'F1', fn: function () { W.launch('help', { topic: 'trash' }); } }] }
     ]
   });
@@ -1172,8 +1275,13 @@ W.apps.trash = function (opts) {
   wrap.style.padding = '4px';
   win.body.appendChild(wrap);
 
+  /* 清单第 20 项：容量上限（超出自动清理最旧项目） */
+  var capBar = W.el('div');
+  capBar.style.cssText = 'padding:2px 0 5px;font-size:11px;color:#000;';
+  wrap.appendChild(capBar);
+
   var box = W.el('div', 'sunken');
-  box.style.height = '190px';
+  box.style.height = '172px';
   box.style.overflow = 'auto';
   box.style.background = '#fff';
   wrap.appendChild(box);
@@ -1203,6 +1311,12 @@ W.apps.trash = function (opts) {
     if (!t.length) html += '<tr><td style="padding:10px;color:#606060">回收站是空的。</td></tr>';
     html += '</table>';
     box.innerHTML = html;
+    var sp = W.fs.trashSpace();
+    var pct = sp.cap ? Math.min(100, Math.round(sp.bytes * 100 / sp.cap)) : 0;
+    capBar.innerHTML = '占用 ' + (sp.bytes / 1024).toFixed(1) + ' KB / 上限 ' + (sp.cap / 1024).toFixed(0) + ' KB（' + sp.count + ' 项）' +
+      '<div style="height:8px;border:1px solid #808080;background:#fff;margin-top:3px">' +
+      '<div style="height:100%;width:' + pct + '%;background:' + (pct > 85 ? '#800000' : '#000080') + '"></div></div>' +
+      '<div style="color:#404040;margin-top:2px">超出上限时会自动清掉最旧的项目（先入先出）。</div>';
     var trs = box.getElementsByTagName('tr');
     for (i = 0; i < trs.length; i++) {
       (function (tr) {
@@ -1228,6 +1342,23 @@ W.apps.trash = function (opts) {
       sel = -1;
       render();
     });
+  }
+
+  function setCap() {
+    W.prompt('回收站容量', '上限（KB）：', String(Math.round(W.fs.trashCap() / 1024)), function (v) {
+      var kb = parseInt(v, 10);
+      if (isNaN(kb) || kb < 4) { W.alert('回收站', '请输入不小于 4 KB 的数值。'); return; }
+      W.fs.setTrashCap(kb * 1024);
+      sel = -1;
+      render();
+    });
+  }
+
+  function doTrim() {
+    var n = W.fs.trimTrash();
+    sel = -1;
+    render();
+    if (!n) W.alert('回收站', '当前占用没有超过上限，无需清理。');
   }
 
   render();

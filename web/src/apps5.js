@@ -277,14 +277,20 @@ W.apps.sysmon = function (opts) {
       }
     }
     view.innerHTML = html;
+    var st = W.idle ? W.idle.stats() : { tasks: 0, ticks: 0, runs: 0, maxMs: 0 };
     legend.innerHTML = '<span style="color:#00ff00">■ GDI ' + g + '/1200</span>　' +
       '<span style="color:#00ffff">■ USER ' + u + '/1200</span>　' +
-      '<span style="color:#ffff00">■ 内存 ' + m + ' KB</span>　窗口 ' + W.wins.length;
+      '<span style="color:#ffff00">■ 内存 ' + m + ' KB</span>　窗口 ' + W.wins.length +
+      '<br><span style="color:#808080">调度器：' + st.tasks + ' 个周期任务 · ' + st.ticks + ' 帧 · ' + st.runs +
+      ' 次执行 · 单次最长 ' + st.maxMs + ' ms</span>';
   }
 
   sample();
-  t = setInterval(sample, 1000);
-  win.onClose = function () { if (t) clearInterval(t); return true; };
+  if (W.idle) W.idle.every('sysmon.sample', 1000, function () {
+    if (win.closed) { W.idle.un('sysmon.sample'); return; }
+    sample();
+  });
+  win.onClose = function () { if (W.idle) W.idle.un('sysmon.sample'); return true; };
   return win;
 };
 

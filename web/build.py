@@ -6,6 +6,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PARTS = [
     ("src/head.html", False),
     ("src/core.js", True),
+    ("src/sched.js", True),
     ("src/fs.js", True),
     ("src/ui.js", True),
     ("src/shell.js", True),

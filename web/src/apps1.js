@@ -486,7 +486,10 @@ W.openGroup = function (name, opts) {
       {
         label: '选项(O)', items: [
           { label: '自动排列', fn: function () { arrangeGroup(name, win); } },
-          { label: '按名称排序', fn: function () { sortGroup(name, win); } }
+          { label: '按名称排序', fn: function () { sortGroup(name, win); } },
+          '-',
+          { label: '对齐到网格', id: 'grp.snap', fn: function () { toggleSnap(win); } },
+          { label: '编辑参考线…', fn: function () { W.launch('help', { topic: 'snap' }); } }
         ]
       },
       {
@@ -498,6 +501,10 @@ W.openGroup = function (name, opts) {
   });
 
   W.openGroupWindows[name] = win;
+
+  win.menuState = function () {
+    return { 'grp.snap': { chk: W.snap.on() } };
+  };
 
   var area = W.el('div');
   area.style.position = 'relative';
@@ -513,6 +520,12 @@ W.openGroup = function (name, opts) {
         W.dndOpenFile(dd.name);
         return true;
       });
+  }
+
+  function toggleSnap() {
+    var on = W.snap.toggle();
+    W.toast(on ? '已对齐到网格（90×68）' : '已关闭网格对齐，程序项可自由摆放');
+    render();
   }
 
   function render() {
@@ -551,24 +564,52 @@ W.openGroup = function (name, opts) {
             return true;
           },
           move: function (dx, dy) {
-            d.style.left = Math.max(0, x + dx) + 'px';
-            d.style.top = Math.max(0, y + dy) + 'px';
+            var nx = Math.max(0, x + dx), ny = Math.max(0, y + dy);
+            if (W.snap.on()) {
+              nx = Math.round(nx / 90) * 90;
+              ny = Math.round(ny / 68) * 68;
+              if (W.snap.guide()) W.snap.showGuide(area, nx + 38, ny + 32);
+            } else {
+              nx = Math.round(nx); ny = Math.round(ny);
+            }
+            d.style.left = nx + 'px';
+            d.style.top = ny + 'px';
           },
           end: function () {
+            W.snap.hideGuide(area);
             var nx = parseInt(d.style.left, 10), ny = parseInt(d.style.top, 10);
-            var cellX = Math.round(nx / 90) * 90, cellY = Math.round(ny / 68) * 68;
-            var gg = W.pm.find(name), k;
+            var sn = W.snap.on();
+            var cellX = sn ? Math.round(nx / 90) * 90 : nx;
+            var cellY = sn ? Math.round(ny / 68) * 68 : ny;
+            /* W.pm.find 每次返回新解析的副本：必须写回“新鲜”的那份，否则坐标存不进存储 */
+            var gg = W.pm.find(name), k, me = -1;
+            if (!gg) return;
             for (k = 0; k < gg.items.length; k++) {
-              var o = gg.items[k];
-              if (o === it) continue;
-              var ox = (o.x != null) ? o.x : (k % 5) * 90;
-              var oy = (o.y != null) ? o.y : Math.floor(k / 5) * 68;
-              if (ox === cellX && oy === cellY) {
-                o.x = x; o.y = y;   /* 交换位置 */
+              if (gg.items[k] === it) { me = k; break; }
+            }
+            if (me < 0) {
+              for (k = 0; k < gg.items.length; k++) {
+                if (gg.items[k].name === it.name && gg.items[k].app === it.app) { me = k; break; }
               }
             }
-            it.x = cellX; it.y = cellY;
-            W.pm.save(gg);
+            if (me < 0) { render(); return; }
+            if (sn) {
+              for (k = 0; k < gg.items.length; k++) {
+                if (k === me) continue;
+                var o = gg.items[k];
+                var ox = (o.x != null) ? o.x : (k % 5) * 90;
+                var oy = (o.y != null) ? o.y : Math.floor(k / 5) * 68;
+                if (ox === cellX && oy === cellY) {
+                  o.x = x; o.y = y;   /* 交换位置 */
+                }
+              }
+            }
+            gg.items[me].x = cellX;
+            gg.items[me].y = cellY;
+            var all = W.pm.groups(), gi = -1, gj;
+            for (gj = 0; gj < all.length; gj++) if (all[gj].name === name) { gi = gj; break; }
+            if (gi >= 0) all[gi] = gg;
+            W.pm.save(all);          /* 存的是“全部组”数组，不是单个组 */
             render();
           }
         });
@@ -1050,7 +1091,7 @@ W.apps.clock = function (opts) {
   var win = W.createWin({
     title: '时钟', app: 'clock', w: 220, h: 200, mem: 24,
     x: opts && opts.x, y: opts && opts.y, resizable: false,
-    onClose: function () { if (win.data.timer) clearInterval(win.data.timer); return true; },
+    onClose: function () { if (W.idle) W.idle.un('clock.draw'); return true; },
     menu: [
       { label: '设置(S)', items: [
         { label: '指针式', fn: function () { mode = 0; draw(); } },
@@ -1090,7 +1131,11 @@ W.apps.clock = function (opts) {
   }
 
   draw();
-  win.data.timer = setInterval(draw, 1000);
+  /* 第 70 项：统一空闲队列，窗口关掉时按 key 注销，不会留一个野定时器 */
+  if (W.idle) W.idle.every('clock.draw', 1000, function () {
+    if (win.closed) { W.idle.un('clock.draw'); return; }
+    draw();
+  });
   return win;
 };
 
@@ -1143,9 +1188,11 @@ W.apps.mines = function (opts) {
       c.n = cnt;
     }
     draw();
-    if (timer) clearInterval(timer);
     t0 = new Date().getTime();
-    timer = setInterval(tick, 1000);
+    if (W.idle) W.idle.every('mines.tick', 1000, function () {
+      if (win.closed || dead || won) { W.idle.un('mines.tick'); return; }
+      tick();
+    });
   }
 
   function tick() {

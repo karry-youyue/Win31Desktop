@@ -43,7 +43,10 @@ W.dnd = (function () {
     return p;
   }
 
-  W.on(document, 'mousemove', function (e) { pt(e); if (cur) paint(); });
+  /* 第 71 项：mousemove 每帧能来好几次，高亮重绘按 16ms 合并一次 */
+  var paintThrottled = W.throttle ? W.throttle(paint, 16) : paint;
+
+  W.on(document, 'mousemove', function (e) { pt(e); if (cur) paintThrottled(); });
   W.on(document, 'mouseup', function () { if (cur) W.dnd.finish(); });
 
   var api = {
@@ -72,7 +75,7 @@ W.dnd = (function () {
     active: function () { return !!cur; },
     payload: function () { return cur; },
     /* 测试/自动化用：直接指定指针位置 */
-    at: function (x, y) { ptr.x = x; ptr.y = y; if (cur) paint(); return 1; },
+    at: function (x, y) { ptr.x = x; ptr.y = y; if (cur) paint(); return 1; },   /* 拖动源自己算好坐标时立刻重绘 */
     /* 注册投放目标：accept(data)→bool，drop(data)→true 表示已处理 */
     target: function (win, el, accept, drop) {
       targets.push({ win: win, el: el, accept: accept, drop: drop });
@@ -80,8 +83,27 @@ W.dnd = (function () {
     },
     count: function () { prune(); return targets.length; },
     /* 调试：当前落点命中的目标元素 class、指针坐标 */
-    hit: function () { var t = over(); return t ? ((t.el.className || t.el.tagName) + '') : 'none'; },
-    ptr: function () { return ptr.x + ',' + ptr.y; }
+    hit: function () {
+      var t = over();
+      if (!t) return 'none';
+      var r = t.el.getBoundingClientRect ? t.el.getBoundingClientRect() : null;
+      return t.el.tagName + '#' + (t.el.className || '-') + (r ? '@' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + 'x' + Math.round(r.height) : '');
+    },
+    ptr: function () { return ptr.x + ',' + ptr.y; },
+    /* 调试：列出当前所有投放目标（含是否覆盖落点、能否接收） */
+    dump: function () {
+      prune();
+      var out = [], i, t2, r2;
+      for (i = 0; i < targets.length; i++) {
+        t2 = targets[i];
+        r2 = t2.el.getBoundingClientRect ? t2.el.getBoundingClientRect() : null;
+        out.push(t2.el.tagName + '#' + (t2.el.className || '-') +
+          (r2 ? '@' + Math.round(r2.left) + ',' + Math.round(r2.top) + ',' + Math.round(r2.width) + 'x' + Math.round(r2.height) : '') +
+          ' over=' + (r2 && cur && ptr.x >= r2.left && ptr.x <= r2.right && ptr.y >= r2.top && ptr.y <= r2.bottom ? 1 : 0) +
+          ' acc=' + (cur && t2.accept ? (t2.accept(cur) ? 1 : 0) : '?'));
+      }
+      return out.join(' ; ');
+    }
   };
   return api;
 })();
