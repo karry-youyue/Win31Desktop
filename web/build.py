@@ -89,10 +89,18 @@ if "--test" in sys.argv:
              '};\n' \
              'window.addEventListener("load",function(){ setTimeout(function(){ try{ window.__SCN(); }catch(e){ document.title="ERR "+e.message; } },400); });\n' \
              '</script>\n'
-    t = html.replace('</body>', inject + '</body>', 1)
+    # 注意：源码里也有 '</body>'（卡片盒导出 HTML 的字符串），必须插在真正的文档结尾，
+    # 用 rfind 而不是第一个匹配，否则脚本会被塞进 JS 字符串里，整页语法错误。
+    def before_body(doc, chunk):
+        i = doc.rfind('</body>')
+        if i < 0:
+            return doc + chunk
+        return doc[:i] + chunk + doc[i:]
+
+    t = before_body(html, inject)
     try:
         st = read("src/selftest.js")
-        t = t.replace('</body>', '<script type="text/javascript">\n' + st + '\n</script>\n</body>', 1)
+        t = before_body(t, '<script type="text/javascript">\n' + st + '\n</script>\n')
     except IOError:
         pass
     dst2 = os.path.join(ROOT, "_test.html")

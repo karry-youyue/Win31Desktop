@@ -268,6 +268,14 @@ W.pm = (function () {
   return api;
 })();
 
+/* 每个内建组给一个像样的图标，不再一律是黄方块「组」 */
+W.pm.ICON = {
+  '主群组': 'progman', '附件': 'write', '游戏': 'solitaire',
+  '系统工具': 'control', '开发工具': 'cppedit', '通讯': 'chat',
+  '启动': 'clock', '系统': 'trash'
+};
+W.pm.iconOf = function (name) { return W.pm.ICON[name] || 'group'; };
+
 W.apps.progman = function (opts) {
   var win = W.createWin({
     title: '程序管理器', app: 'progman', w: 560, h: 360, mem: 96,
@@ -336,7 +344,7 @@ W.apps.progman = function (opts) {
         var d = W.el('div', 'dicon');
         d.style.left = (idx % 5) * 86 + 'px';
         d.style.top = Math.floor(idx / 5) * 74 + 'px';
-        d.innerHTML = '<div class="box" style="background:#ffff00">组</div><div class="lbl" style="color:#000">' + W.esc(grp.name) + '</div>';
+        d.innerHTML = W.iconHTML(W.pm.iconOf(grp.name), 34) + '<div class="lbl" style="color:#000">' + W.esc(grp.name) + '</div>';
         d.ondblclick = function () { W.openGroup(grp.name); };
         if (W.dnd) {
           W.dnd.target(win, d, function (dd) { return dd.type === 'prog' || dd.type === 'file'; },
@@ -530,14 +538,28 @@ W.openGroup = function (name, opts) {
 
   function render() {
     var g = W.pm.find(name);
-    var i;
+    var i, MAXW, MAXH, fixed = false;
     area.innerHTML = '';
-    if (!g) return;
+    if (!g || !g.items) {
+      var emp = W.el('div');
+      emp.style.cssText = 'padding:12px;color:#404040;line-height:18px';
+      emp.innerHTML = '组「' + W.esc(name) + '」已经不存在了。<br>请从程序管理器重新打开其他的组。';
+      area.appendChild(emp);
+      return;
+    }
+    MAXW = Math.max(0, area.clientWidth - 80);
+    MAXH = Math.max(0, area.clientHeight - 56);
     for (i = 0; i < g.items.length; i++) {
       (function (it, idx) {
         var d = W.el('div', 'dicon');
         var x = (it.x != null) ? it.x : (idx % 5) * 90;
         var y = (it.y != null) ? it.y : Math.floor(idx / 5) * 68;
+        /* 老数据里可能存着拖动测试留下的超界坐标，夹回可视区，免得图标跑到窗口外看不见 */
+        if (x > MAXW) x = MAXW;
+        if (y > MAXH) y = MAXH;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (it.x !== x || it.y !== y) { it.x = x; it.y = y; fixed = true; }
         d.style.left = x + 'px';
         d.style.top = y + 'px';
         d.innerHTML = W.iconHTML(it.app, 32) + '<div class="lbl" style="color:#000">' + W.esc(it.name) + '</div>';
@@ -558,12 +580,15 @@ W.openGroup = function (name, opts) {
           };
         }
         /* 拖动 + 网格吸附 + 占位交换 */
+        var moved = false;
         W.track(d, {
           start: function (p, e) {
+            moved = false;
             if (String(e.type).indexOf('touch') >= 0) return true;
             return true;
           },
           move: function (dx, dy) {
+            if (dx !== 0 || dy !== 0) moved = true;
             var nx = Math.max(0, x + dx), ny = Math.max(0, y + dy);
             if (W.snap.on()) {
               nx = Math.round(nx / 90) * 90;
@@ -577,6 +602,10 @@ W.openGroup = function (name, opts) {
           },
           end: function () {
             W.snap.hideGuide(area);
+            /* 只是点了一下（没有拖动）：直接返回，不重建 DOM。
+               以前每次点击松手都会 render() 重建全部图标，双击的第二次点击
+               落在新元素上，浏览器就不再派发 dblclick —— 于是「程序打不开」。 */
+            if (!moved) return;
             var nx = parseInt(d.style.left, 10), ny = parseInt(d.style.top, 10);
             var sn = W.snap.on();
             var cellX = sn ? Math.round(nx / 90) * 90 : nx;
@@ -623,6 +652,12 @@ W.openGroup = function (name, opts) {
     hint.style.color = '#606060';
     hint.innerHTML = g.items.length ? '' : '（空组：文件 → 新建程序项）';
     area.appendChild(hint);
+    /* 上面把超界坐标夹回可视区了，这里一次性写回存储 */
+    if (fixed) {
+      var all = W.pm.groups(), gi = -1, gj;
+      for (gj = 0; gj < all.length; gj++) if (all[gj].name === name) { gi = gj; break; }
+      if (gi >= 0) { all[gi] = g; W.pm.save(all); }
+    }
   }
 
   function runItem(it) {
@@ -633,6 +668,7 @@ W.openGroup = function (name, opts) {
   }
 
   win.data.render = render;
+  win.onResize = function () { render(); };
   render();
   return win;
 };
