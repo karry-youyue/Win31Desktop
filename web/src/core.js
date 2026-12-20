@@ -4,8 +4,8 @@
    纯 ES3 语法，IE6 可解析；不做任何网络请求。
    ========================================================================== */
 var W = {};
-W.VERSION      = '3.1.0.117-web.16';      /* 程序版本：改它会让“更新公告”重新弹出 */
-W.AGREEMENT    = '2026-12-20.2';         /* 协议版本：改它会让所有 cookie 失效、必须重新同意 */
+W.VERSION      = '3.1.0.117-web.17';      /* 程序版本：改它会让“更新公告”重新弹出 */
+W.AGREEMENT    = '2026-12-20.3';         /* 协议版本：改它会让所有 cookie 失效、必须重新同意 */
 W.BUILD_DATE   = '2026-12-20';
 
 /* ---------- ES3 环境补丁（IE6 起可用；现代浏览器自带，不会覆盖） ---------- */
@@ -433,6 +433,151 @@ W.cookie = {
   },
   del: function (k) { document.cookie = k + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }
 };
+
+/* ---------- 全局状态收敛（清单第 64 项）
+   以前各程序把状态藏在自己的闭包里（媒体播放器的播放列表、录音机的采样、
+   宏记录器的步骤、系统监视器的开关…），窗口一关就丢，也没法统一体检。
+   现在统一挂在 W.state 上：一个键一份值，可选持久化到 <uid>.st.<键>，
+   并提供 keys/dump 让系统信息和任务列表能看到“谁存了什么”。 */
+W.state = (function () {
+  var cache = {}, meta = {};
+
+  function key(k) { return 'st.' + k; }
+
+  function load(k) {
+    if (cache.hasOwnProperty(k)) return cache[k];
+    var m = meta[k];
+    if (!m || !m.persist) return undefined;
+    var v = W.load(key(k), undefined);
+    cache[k] = v;
+    return v;
+  }
+
+  return {
+    /* persist 为真时写盘；同一个键反复写只保留一份 */
+    set: function (k, v, persist) {
+      cache[k] = v;
+      meta[k] = { persist: !!persist, t: W.dateStr() };
+      if (persist) W.save(key(k), v);
+      return v;
+    },
+    get: function (k, dft) {
+      var v = load(k);
+      return (v === undefined) ? dft : v;
+    },
+    has: function (k) { return load(k) !== undefined; },
+    del: function (k) {
+      delete cache[k];
+      var m = meta[k];
+      delete meta[k];
+      if (m && m.persist) W.del(key(k));
+    },
+    /* 所有登记过的键（含未赋值的） */
+    keys: function () {
+      var out = [], k;
+      for (k in meta) if (meta[k]) out.push(k);
+      return out.sort();
+    },
+    meta: function (k) { return meta[k] || null; },
+    /* 体检：键、值的类型、序列化后大约多少字节、是否写盘 */
+    dump: function () {
+      var out = [], ks = this.keys(), i, k, v, s;
+      for (i = 0; i < ks.length; i++) {
+        k = ks[i];
+        v = cache[k];
+        s = W.json.stringify(v);
+        out.push({
+          key: k, type: (v === null ? 'null' : (v instanceof Array ? 'array' : typeof v)),
+          bytes: s ? s.length : 0, persist: !!(meta[k] && meta[k].persist)
+        });
+      }
+      return out;
+    },
+    bytes: function () {
+      var d = this.dump(), i, n = 0;
+      for (i = 0; i < d.length; i++) n += d[i].bytes;
+      return n;
+    },
+    /* 测试/调试：清空内存缓存（不影响已写盘的） */
+    reset: function () { cache = {}; }
+  };
+})();
+
+/* ---------- 资源计量（清单第 32–33 项）
+   网页里没有 GDI/USER 句柄，这里量化真正的成本项：
+   GDI ≈ DOM 节点数 / 画布数 / 图片数（绘制对象）
+   USER ≈ 窗口数 / 菜单项数 / 图标数 / 定时任务数（窗口与输入对象） */
+W.res = (function () {
+  var LIM = { domNodes: 6000, canvases: 24, images: 120, wins: 40, menuItems: 400, icons: 400, timers: 60 };
+
+  function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : 0; }
+
+  function snapshot() {
+    var domNodes = 0, canvases = 0, images = 0, menuItems = 0, icons = 0, i, w, mb;
+    try { domNodes = document.getElementsByTagName('*').length; } catch (e) { }
+    try { canvases = document.getElementsByTagName('canvas').length; } catch (e2) { }
+    try { images = document.getElementsByTagName('img').length; } catch (e3) { }
+    try { icons = document.querySelectorAll('.dicon').length; } catch (e4) { }
+    for (i = 0; i < W.wins.length; i++) {
+      w = W.wins[i];
+      if (!w || w.closed) continue;
+      mb = w.el && w.el.getElementsByClassName ? w.el.getElementsByClassName('mb') : null;
+      if (mb && mb.length) {
+        try { menuItems += mb[0].getElementsByTagName('span').length; } catch (e5) { }
+      }
+    }
+    var timers = 0;
+    if (W.idle && W.idle.stats) { try { timers = W.idle.stats().tasks || 0; } catch (e6) { } }
+    return {
+      gdi: { domNodes: domNodes, canvases: canvases, images: images },
+      user: { wins: W.wins.length, menuItems: menuItems, icons: icons, timers: timers },
+      lim: LIM
+    };
+  }
+
+  /* 每个资源算一个占比，取最大；level 给告警用 */
+  function ratios() {
+    var s = snapshot(), out = [], k, v;
+    for (k in s.gdi) if (s.gdi.hasOwnProperty(k)) {
+      v = s.gdi[k];
+      out.push({ group: 'GDI', name: k, used: v, max: LIM[k] || 1, p: num(v) / (LIM[k] || 1) });
+    }
+    for (k in s.user) if (s.user.hasOwnProperty(k)) {
+      v = s.user[k];
+      out.push({ group: 'USER', name: k, used: v, max: LIM[k] || 1, p: num(v) / (LIM[k] || 1) });
+    }
+    return out;
+  }
+
+  function worst() {
+    var r = ratios(), i, top = { p: 0 };
+    for (i = 0; i < r.length; i++) if (r[i].p > top.p) top = r[i];
+    return top;
+  }
+
+  /* 0 正常 / 1 偏高 / 2 告急 */
+  function level(p) { return p >= 0.95 ? 2 : (p >= 0.8 ? 1 : 0); }
+
+  return {
+    snapshot: snapshot, ratios: ratios, worst: worst, level: level,
+    limit: LIM,
+    /* 一次性告警：同一类资源只在跨过阈值时提示一次 */
+    warnCheck: function () {
+      var w = worst(), lv = level(w.p), key, last;
+      if (!w.name) return null;
+      key = 'res.warn.' + w.name;
+      last = W.get(key, 0);
+      if (lv > 0 && lv > last) {
+        W.set(key, lv);
+        W.log('res', w.group + '/' + w.name + ' ' + w.used + '/' + w.max + '（' + Math.round(w.p * 100) + '%）');
+        if (W.toast) W.toast((lv === 2 ? '资源告急：' : '资源偏紧：') + w.group + '/' + w.name + ' ' + Math.round(w.p * 100) + '%');
+        return { resource: w, level: lv };
+      }
+      if (lv === 0 && last) W.set(key, 0);
+      return null;
+    }
+  };
+})();
 
 /* ---------- 全局脚本错误转储（清单第 77 项） ---------- */
 W.errLog = [];

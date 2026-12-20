@@ -75,9 +75,94 @@ W.menuStateOf = function (win) {
   return out;
 };
 
-W.popup = function (x, y, items, owner) {
+/* ---------- 助记符（清单第 3、10 项） ----------
+   Win3.1 的菜单是「文件(F)」这种写法，括号里就是要按的字母。
+   这里统一解析、检测同一层里的重复，并支持 Alt+字母 与方向键循环。 */
+W.mn = function (label) {
+  var s = String(label || ''), m = s.match(/\(([A-Za-z0-9])\)/);
+  return m ? m[1].toUpperCase() : '';
+};
+
+/* 去掉括号里的助记符，只留显示文本 */
+W.mnText = function (label) { return String(label || '').replace(/\(([A-Za-z0-9])\)/, ''); };
+
+/* 下拉项大多没写 (X)，按首字拼音首字母给一个可用的字母，保证 Alt+字母 真的能用 */
+W.pyMap = (function () {
+  var s = '帮B 文W 关G 新X 编B 打D 取Q 保B 导D 清Q 查C 删S 确Q 退T 按A 复F 选X 游Y 运Y 开K 重C 另L 设S 刷S 发F 撤C 规G 停T 播B 自Z 全Q 显X 格G 下X 恢H 暂Z 最Z 搜S 磁C 还H 从C 插C 移Y 生S 添T 上S 只Z 难N 存C 属S 页Y 剪J 粘N 时S 标B 工G 检J 程C 立L 项X 视S 渐J 操C 内N 备B 循X 载Z 提T 连L 断D 默M 已Y 会H 建J 请Q 资Z 窗C 层C 平P 排P 对D 以Y 科K 指Z 数S 初C 中Z 制Z 卷J 就J 书S 桌Z 网W 共G 双S 目M 是S 否F 传C 接J 语Y 粗C 斜X 行X 一Y 字Z 注Z 继J 悔H 随S 裁C 今J 卡K 在Z 监J 玩W 拨B 子Z 主Z 地D 收S 反F 预Y 终Z 记J 写X 画H 计J 扫S 纸Z 控K 任R 用Y 代D 探T 硬Y 录L 变B 单D 大D';
+  var map = {}, parts = s.split(' '), i;
+  for (i = 0; i < parts.length; i++) if (parts[i].length === 2) map[parts[i].charAt(0)] = parts[i].charAt(1);
+  /* 几个多音/易混的常用字单独指定 */
+  map['重'] = 'C'; map['还'] = 'H'; map['只'] = 'Z'; map['行'] = 'X'; map['长'] = 'C';
+  return map;
+})();
+
+W.pyInit = function (ch) { return W.pyMap[ch] || ''; };
+
+/* 一个菜单项最终生效的字母：显式 (X) 优先，否则首字拼音首字母 */
+W.itemMn = function (label) {
+  var m = W.mn(label);
+  if (m) return m;
+  var t = W.mnText(label);
+  return t ? W.pyInit(t.charAt(0)) : '';
+};
+
+/* 同一窗口内的冲突：菜单栏之间、同一个下拉内部 */
+W.menuScan = function (win) {
+  var defs = (win && win._menuDefs) || [], out = [], seen = {}, i, j, m, items, s2, it;
+  for (i = 0; i < defs.length; i++) {
+    m = W.mn(defs[i].label);
+    if (!m) continue;
+    if (seen[m]) out.push({ scope: '菜单栏', mn: m, labels: [seen[m], defs[i].label] });
+    else seen[m] = defs[i].label;
+  }
+  for (i = 0; i < defs.length; i++) {
+    items = defs[i].items || [];
+    s2 = {};
+    for (j = 0; j < items.length; j++) {
+      it = items[j];
+      if (!it || it === '-' || !it.label) continue;
+      m = W.mn(it.label);
+      if (!m) continue;
+      if (s2[m]) out.push({ scope: W.mnText(defs[i].label), mn: m, labels: [s2[m], it.label] });
+      else s2[m] = it.label;
+    }
+  }
+  return out;
+};
+
+/* 全桌面扫描：把所有窗口的冲突汇总（系统信息页用） */
+W.menuConflicts = function () {
+  var out = [], i, j, c, list, w, seenK = {};
+  for (i = 0; i < W.wins.length; i++) {
+    w = W.wins[i];
+    if (!w || w.closed || !w._menuDefs) continue;
+    list = W.menuScan(w);
+    for (j = 0; j < list.length; j++) {
+      c = list[j];
+      var k = w.title + '|' + c.scope + '|' + c.mn + '|' + c.labels.join('/');
+      if (seenK[k]) continue;
+      seenK[k] = 1;
+      out.push({ win: w.title, scope: c.scope, mn: c.mn, labels: c.labels });
+    }
+  }
+  return out;
+};
+
+/* 给一组标签找一个还没用过的字母，用于“修复建议” */
+W.mnSuggest = function (labels) {
+  var used = {}, i, m, all = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  for (i = 0; i < labels.length; i++) {
+    m = W.mn(labels[i]);
+    if (m) used[m] = 1;
+  }
+  for (i = 0; i < all.length; i++) if (!used[all.charAt(i)]) return all.charAt(i);
+  return '';
+};
+
+W.popup = function (x, y, items, owner, meta) {
   W.closePop();
   var pop = W.el('div', 'pop'), i, stt = W.menuStateOf(owner);
+  W.popCtx = { owner: owner || null, rows: [], at: -1, meta: meta || null };
   for (i = 0; i < items.length; i++) {
     var it = items[i];
     if (it === '-' || it === null) { pop.appendChild(W.el('div', 'sep')); continue; }
@@ -85,9 +170,14 @@ W.popup = function (x, y, items, owner) {
     var isDis = !!it.disabled || !!(sp && sp.dis);
     var isChk = !!it.checked || !!(sp && sp.chk);
     var row = W.el('div', 'it' + (isDis ? ' dis' : ''));
+    var mn = W.itemMn(it.label);
+    var txt = W.mnText(it.label);
     row.innerHTML = '<span class="k">' + W.esc(it.key || '') + '</span>' +
-      (isChk ? '<span style="display:inline-block;width:12px">\u2713</span>' : '') + W.esc(it.label);
+      (isChk ? '<span style="display:inline-block;width:12px">\u2713</span>' : '') + W.esc(txt);
+    if (mn) row.title = 'Alt+' + mn;
     row._item = it;
+    row._mn = mn;
+    row._dis = isDis;
     if (!isDis) {
       row.onmouseover = function () { W.hiItem(this); };
       row.onclick = function (e) {
@@ -97,6 +187,7 @@ W.popup = function (x, y, items, owner) {
         W.stop(e);
       };
     }
+    if (W.popCtx) W.popCtx.rows.push(row);
     pop.appendChild(row);
   }
   pop.style.left = x + 'px';
@@ -111,31 +202,126 @@ W.popup = function (x, y, items, owner) {
   return pop;
 };
 
+/* 当前下拉里可用行的序号（跳过灰掉的） */
+W.popUsable = function () {
+  var out = [], i, rows = (W.popCtx && W.popCtx.rows) || [];
+  for (i = 0; i < rows.length; i++) if (!rows[i]._dis) out.push(i);
+  return out;
+};
+
+/* 循环移动高亮：dir=1 下、-1 上 */
+W.popMove = function (dir) {
+  var use = W.popUsable();
+  if (!use.length || !W.popCtx) return;
+  var rows = W.popCtx.rows, cur = W.popCtx.at, at = -1, i;
+  for (i = 0; i < use.length; i++) if (use[i] === cur) at = i;
+  if (at < 0) at = (dir > 0) ? -1 : 0;
+  at = (at + dir + use.length) % use.length;   /* 首尾循环 */
+  W.hiItem(rows[use[at]]);
+};
+
+W.popPick = function () {
+  if (!W.popCtx || W.popCtx.at < 0) return false;
+  var row = W.popCtx.rows[W.popCtx.at], owner = W.popCtx.owner;
+  if (!row || row._dis) return false;
+  var it = row._item;
+  W.closePop();
+  if (it && it.fn) {
+    try { it.fn(owner); } catch (e) { W.alert('错误', String(e && e.message || e)); }
+  }
+  return true;
+};
+
+/* Alt+字母：在当前下拉里找同助记符的项 */
+W.popByMn = function (ch) {
+  var rows = (W.popCtx && W.popCtx.rows) || [], owner = W.popCtx && W.popCtx.owner, i, it;
+  for (i = 0; i < rows.length; i++) {
+    if (rows[i]._mn === ch && !rows[i]._dis) {
+      it = rows[i]._item;
+      W.closePop();
+      if (it && it.fn) {
+        try { it.fn(owner); } catch (e) { W.alert('错误', String(e && e.message || e)); }
+      }
+      return true;
+    }
+  }
+  return false;
+};
+
 W.hiItem = function (row) {
   if (!W.openPop) return;
   var kids = W.openPop.getElementsByTagName('div'), i;
   for (i = 0; i < kids.length; i++) if (kids[i].className.indexOf('it') === 0) kids[i].className = kids[i].className.replace(' hi', '');
-  if (row) row.className += ' hi';
+  if (row) {
+    row.className += ' hi';
+    if (W.popCtx) {
+      var rows = W.popCtx.rows, k;
+      for (k = 0; k < rows.length; k++) if (rows[k] === row) W.popCtx.at = k;
+    }
+  }
+};
+
+/* 打开某个窗口的第 i 个顶层菜单（键盘和鼠标共用） */
+W.menuOpen = function (win, i, span) {
+  var defs = (win && win._menuDefs) || [];
+  var def = defs[i];
+  if (!def) return false;
+  var el = span || (win.menubar && win.menubar.children[i]);
+  var r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+  W.closePop();
+  if (el) el.className = 'on';
+  var bx = r ? r.left : 0, by = r ? r.bottom : 20;
+  W.popup(bx, by, def.items || [], win, { win: win, idx: i, span: el });
+  if (W.popCtx) W.popMove(1);   /* 键盘打开时默认高亮第一项 */
+  return true;
+};
+
+/* 左右切换到相邻顶层菜单（首尾循环） */
+W.menuSibling = function (dir) {
+  var meta = W.popCtx && W.popCtx.meta;
+  if (!meta || !meta.win) return false;
+  var n = (meta.win._menuDefs || []).length;
+  if (n < 2) return false;
+  var i = (meta.idx + dir + n) % n;
+  return W.menuOpen(meta.win, i);
 };
 
 W.buildMenu = function (win, defs) {
   var bar = win.menubar, i;
   bar.innerHTML = '';
+  win._menuDefs = defs;
   for (i = 0; i < defs.length; i++) {
     (function (def, idx) {
       var s = W.el('span', '', W.esc(def.label));
       s.onclick = function (e) {
-        var p = W.pt(e), r = s.getBoundingClientRect ? s.getBoundingClientRect() : null;
-        var bx = r ? r.left : p.x, by = r ? r.bottom : p.y + 18;
-        W.closePop();
-        s.className = 'on';
-        W.popup(bx, by, def.items || [], win);
+        W.menuOpen(win, idx, s);
         W.stop(e);
       };
-      s.onmouseover = function () { if (W.openPop) s.onclick({ clientX: 0, clientY: 0, target: s }); };
+      s.onmouseover = function () { if (W.openPop) W.menuOpen(win, idx, s); };
       bar.appendChild(s);
     })(defs[i], i);
   }
+  /* 助记符冲突：记日志 + 一次性提示，具体清单在系统信息里能看 */
+  var bad = W.menuScan(win);
+  if (bad.length && !win._mnWarned) {
+    win._mnWarned = 1;
+    var txt = [], k;
+    for (k = 0; k < bad.length; k++) txt.push(bad[k].scope + '「' + bad[k].mn + '」' + bad[k].labels.join(' / '));
+    W.log('menu', win.title + ' 助记符冲突：' + txt.join('；'));
+  }
+};
+
+/* 焦点：把焦点放到窗口里第一个可操作元素（清单第 10 项） */
+W.focusFirst = function (win) {
+  if (!win || win.closed || !win.body) return false;
+  var list = win.body.getElementsByTagName('*'), i, t;
+  for (i = 0; i < list.length; i++) {
+    t = String(list[i].tagName).toUpperCase();
+    if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || t === 'BUTTON' || t === 'A') {
+      try { list[i].focus(); return true; } catch (e) { }
+    }
+  }
+  return false;
 };
 
 /* ---------- 老 IE（IE6/7/8）补位 ----------
@@ -466,6 +652,38 @@ W.dialog = function (o) {
   box.appendChild(bar);
   d.body.appendChild(box);
   d.body.style.background = '#c0c0c0';
+  d._btns = [];
+  var bs = bar.getElementsByTagName('button'), bi;
+  for (bi = 0; bi < bs.length; bi++) d._btns.push(bs[bi]);
+  /* 对话框键盘：Tab 在按钮/输入框之间循环，Enter 走默认按钮，Esc 关掉（第 10 项） */
+  d.el.onkeydown = function (ev) {
+    ev = ev || window.event;
+    var kk = ev.keyCode;
+    if (kk === 27) { try { d.close(true); } catch (e1) { } W.stop(ev); return false; }
+    if (kk === 13) {
+      var ae = document.activeElement, isBtn = false, n2;
+      for (n2 = 0; n2 < d._btns.length; n2++) if (d._btns[n2] === ae) isBtn = true;
+      if (isBtn) { try { ae.click(); } catch (e2) { } W.stop(ev); return false; }
+      for (n2 = 0; n2 < d._btns.length; n2++) {
+        if (String(d._btns[n2].className).indexOf('pri') >= 0) { try { d._btns[n2].click(); } catch (e3) { } break; }
+      }
+      W.stop(ev); return false;
+    }
+    if (kk === 9) {
+      var list = [], ii, kids = d.body.getElementsByTagName('*'), tn;
+      for (ii = 0; ii < kids.length; ii++) {
+        tn = String(kids[ii].tagName).toUpperCase();
+        if (tn === 'BUTTON' || tn === 'INPUT' || tn === 'SELECT' || tn === 'TEXTAREA') list.push(kids[ii]);
+      }
+      if (!list.length) return true;
+      var cur = -1, m2;
+      for (m2 = 0; m2 < list.length; m2++) if (list[m2] === document.activeElement) cur = m2;
+      var nx = ev.shiftKey ? (cur <= 0 ? list.length - 1 : cur - 1) : (cur >= list.length - 1 ? 0 : cur + 1);
+      try { list[nx].focus(); } catch (e4) { }
+      W.stop(ev); return false;
+    }
+    return true;
+  };
   d.focus();
   return d;
 };
@@ -584,6 +802,45 @@ W.on(document, 'keydown', function (e) {
   var sAlt = e.altKey || W.latchAlt, sCtrl = e.ctrlKey || W.latchCtrl, sShift = e.shiftKey || W.latchShift;
   function clearLatch() { W.latchAlt = 0; W.latchCtrl = 0; W.latchShift = 0; }
   if (k !== 16 && k !== 17 && k !== 18) setTimeout(clearLatch, 0);
+
+  /* ---------- 下拉菜单的键盘操作（第 3、10 项） ---------- */
+  if (W.openPop) {
+    if (k === 40 || k === 38) { W.popMove(k === 40 ? 1 : -1); W.stop(e); return; }   /* ↓ ↑ 首尾循环 */
+    if (k === 36 || k === 35) {                                                        /* Home / End */
+      var us = W.popUsable();
+      if (us.length) W.hiItem(W.popCtx.rows[k === 36 ? us[0] : us[us.length - 1]]);
+      W.stop(e); return;
+    }
+    if (k === 13) { if (W.popPick()) W.stop(e); return; }                              /* Enter 执行 */
+    if (k === 39 || k === 37) {                                                        /* → ← 换菜单 */
+      if (W.menuSibling(k === 39 ? 1 : -1)) W.stop(e);
+      return;
+    }
+    if (k === 27) { W.closePop(); W.stop(e); return; }                                 /* Esc 关闭 */
+  }
+
+  /* ---------- Alt+字母：打开顶层菜单 / 触发下拉项 ---------- */
+  if (sAlt && !sCtrl && ((k >= 65 && k <= 90) || (k >= 48 && k <= 57))) {
+    var ch = String.fromCharCode(k).toUpperCase();
+    if (W.openPop && W.popByMn(ch)) { W.stop(e); return; }
+    var aw = W.activeWin;
+    if (aw && aw._menuDefs) {
+      var di, dm;
+      for (di = 0; di < aw._menuDefs.length; di++) {
+        dm = W.mn(aw._menuDefs[di].label);
+        if (dm === ch) { W.menuOpen(aw, di); W.stop(e); return; }
+      }
+    }
+  }
+
+  /* ---------- Tab：焦点已不在具体控件上时，送进窗口第一个可操作元素 ---------- */
+  if (k === 9 && !sAlt && !sCtrl) {
+    var w0 = W.activeWin, ae = document.activeElement;
+    if (w0 && !w0.closed && (ae === document.body || ae === w0.el || !ae)) {
+      if (W.focusFirst(w0)) { W.stop(e); return; }
+    }
+  }
+
   if (k === 27) { W.closePop(); }
   if (k === 115 && !sAlt) { /* F1 */
     W.stop(e);
