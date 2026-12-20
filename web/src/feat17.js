@@ -311,6 +311,7 @@ W.apps.sysinfo = function (opts) {
     h += '<tr><td colspan="2" style="padding-top:2px"><b>版本</b></td></tr>';
     h += row('程序版本', W.VERSION);
     h += row('构建日期', W.BUILD_DATE);
+    h += row('原生版对照', 'Win31Desktop.exe 3.1.0.118', '同一批次发布，功能以原生为准');
     h += row('协议版本', W.AGREEMENT);
     h += row('用户标识', W.uid);
 
