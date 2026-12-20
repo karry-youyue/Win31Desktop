@@ -235,9 +235,15 @@ W.createWin = function (o) {
     memKB: o.mem || 64,
     onClose: o.onClose || null,
     onResize: o.onResize || null,
-    data: o.data || {}
+    data: o.data || {},
+    act: 0                       /* 活动点数：任务列表按它分摊主线程占用 */
   };
   W.wins.push(win);
+
+  /* 清单第 5 项：窗口内的鼠标/键盘动作计入本窗口 */
+  W.on(el, 'mousedown', function () { win.act++; });
+  W.on(el, 'keydown', function () { win.act++; });
+  W.on(el, 'touchstart', function () { win.act++; });
 
   /* 标题按钮 */
   var btns = tit.getElementsByTagName('b');

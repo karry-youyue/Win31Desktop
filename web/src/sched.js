@@ -56,6 +56,7 @@ W.idle = (function () {
         t.dead = (t.ms <= 0);          /* 一次性任务出错即丢弃，周期任务保留待修复 */
       }
       cost = now() - s;
+      if (W.cpu) W.cpu.addBusy(cost);
       if (cost > stats.maxMs) stats.maxMs = cost;
       stats.runs++;
       ran++;
@@ -163,3 +164,45 @@ W.debounce = function (fn, ms) {
     timer = setTimeout(function () { timer = null; fn.apply(null, args || []); }, ms);
   };
 };
+
+/* ---------- 主线程占用估算（清单第 5 项） ----------
+   没有真正的 CPU 计数器可用，这里用两个可测的量折算：
+     · busy：所有空闲队列任务实际执行掉的毫秒数；
+     · lost：采样间隔里“掉帧”多出来的时间（本应 ~250ms 一次心跳，多出来的算忙）。
+   load = (busy + lost) / span，0~100。任务列表每行按“该窗口活动占比”分摊。
+*/
+W.cpu = {
+  busy: 0,
+  span: 0,
+  frames: 0,
+  lost: 0,
+  _last: 0,
+  addBusy: function (ms) { this.busy += (ms > 0 ? ms : 0); },
+  tick: function () {
+    var t = new Date().getTime();
+    if (this._last) {
+      var dt = t - this._last;
+      if (dt > 0) {
+        this.span += dt;
+        this.frames++;
+        if (dt > 400) this.lost += (dt - 250);
+      }
+    }
+    this._last = t;
+    return this.load();
+  },
+  load: function () {
+    var s = this.span || 1;
+    var v = Math.round((this.busy + this.lost) * 100 / s);
+    return v < 0 ? 0 : (v > 100 ? 100 : v);
+  },
+  reset: function () { this.busy = 0; this.span = 0; this.frames = 0; this.lost = 0; this._last = 0; },
+  stats: function () {
+    return {
+      load: this.load(), busy: Math.round(this.busy), lost: Math.round(this.lost),
+      span: Math.round(this.span), frames: this.frames
+    };
+  }
+};
+/* 250ms 心跳：W.idle 自己跑一个任务来量间隔，不另起定时器 */
+W.idle.every('cpu.tick', 250, function () { W.cpu.tick(); });

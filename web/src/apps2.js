@@ -24,11 +24,24 @@ W.apps.tasklist = function (opts) {
   wrap.style.padding = '4px';
   win.body.appendChild(wrap);
 
+  var head = W.el('div');
+  head.style.cssText = 'font-size:11px;padding:2px 4px;background:#c0c0c0;border:1px solid #808080;border-bottom:0';
+  head.innerHTML = '<span style="display:inline-block;width:24px"></span>' +
+    '<span style="display:inline-block;width:38%">任务</span>' +
+    '<span style="display:inline-block;width:16%">状态</span>' +
+    '<span style="display:inline-block;width:14%;text-align:right">CPU</span>' +
+    '<span style="display:inline-block;width:16%;text-align:right">内存</span>';
+  wrap.appendChild(head);
+
   var listBox = W.el('div', 'sunken');
-  listBox.style.height = '150px';
+  listBox.style.height = '132px';
   listBox.style.overflow = 'auto';
   listBox.style.background = '#fff';
   wrap.appendChild(listBox);
+
+  var foot = W.el('div');
+  foot.style.cssText = 'font-size:11px;padding:3px 4px;color:#000';
+  wrap.appendChild(foot);
 
   var btns = W.el('div');
   btns.style.paddingTop = '6px';
@@ -60,19 +73,31 @@ W.apps.tasklist = function (opts) {
 
   function render() {
     var arr = list(), i, html = '<table class="tlist" cellspacing="0" cellpadding="0" style="width:100%">';
+    /* CPU 分摊：全局占用 × 本窗口活动点数占比（活动点数由 ui.js 在窗口内 mousedown/keydown 时累加） */
+    var load = (W.cpu ? W.cpu.load() : 0), totalAct = 0, memSum = 0, mine = 0;
+    for (i = 0; i < arr.length; i++) { totalAct += (arr[i].act || 0); memSum += (arr[i].memKB || 0); }
     for (i = 0; i < arr.length; i++) {
       var w = arr[i];
       var ic = W.ICONS[w.app] || { g: '?' };
       var state = w.min ? '最小化' : (w.max ? '最大化' : '常规');
+      var share = totalAct ? ((w.act || 0) / totalAct) : 0;
+      if (w === win) mine = share;
+      var cpu = totalAct ? Math.round(load * share) : 0;
       html += '<tr' + (i === selIdx ? ' class="on"' : '') + ' data-i="' + i + '">' +
         '<td style="width:24px;text-align:center">' + ic.g + '</td>' +
         '<td>' + W.esc(w.title) + '</td>' +
         '<td style="width:60px">' + state + '</td>' +
+        '<td style="width:44px;text-align:right">' + cpu + '%</td>' +
         '<td style="width:56px;text-align:right">' + (w.memKB || 0) + ' KB</td></tr>';
     }
     if (!arr.length) html += '<tr><td style="padding:10px;color:#606060">当前没有打开的窗口。</td></tr>';
     html += '</table>';
     listBox.innerHTML = html;
+
+    var su = W.storeUsage ? W.storeUsage() : { keys: 0, bytes: 0, backend: '?' };
+    foot.innerHTML = '共 <b>' + arr.length + '</b> 个窗口 · 总内存 <b>' + memSum + ' KB</b> · ' +
+      '主线程占用 <b>' + load + '%</b>（本窗口 ' + Math.round(mine * 100) + '%）· ' +
+      '存储 <b>' + (su.bytes / 1024).toFixed(1) + ' KB</b> / ' + su.keys + ' 项';
     var trs = listBox.getElementsByTagName('tr');
     for (i = 0; i < trs.length; i++) {
       (function (tr, idx) {
@@ -103,7 +128,25 @@ W.apps.tasklist = function (opts) {
   }
 
   W.winObservers.push(render);
+  /* 每秒称一次 CPU 与内存，关窗就注销这个周期任务 */
+  W.idle.every('tasklist.' + win.id, 1000, render);
+  win.onClose = function () {
+    W.idle.un('tasklist.' + win.id);
+    var i;
+    for (i = 0; i < W.winObservers.length; i++) {
+      if (W.winObservers[i] === render) { W.winObservers.splice(i, 1); break; }
+    }
+    return true;
+  };
   render();
+  /* 自测钩子 */
+  win.data.render = render;
+  win.data.cpuOf = function () { return W.cpu ? W.cpu.stats() : null; };
+  win.data.memSum = function () {
+    var a = list(), i, m = 0;
+    for (i = 0; i < a.length; i++) m += (a[i].memKB || 0);
+    return m;
+  };
   return win;
 };
 
@@ -220,8 +263,43 @@ W.HELP = {
   },
   'tasklist': {
     t: '任务列表',
-    h: '<h3>任务列表</h3><p>列出当前所有窗口的图标、标题、状态和估算内存。选中后可“切换到”（还原并置顶）或“结束任务”（关闭）。</p>' +
-       '<p>快捷键 <b>Ctrl+Esc</b> 呼出。</p>'
+    h: '<h3>任务列表</h3><p>列出当前所有窗口的图标、标题、状态、<b>CPU 占用</b>和估算内存。选中后可“切换到”（还原并置顶）或“结束任务”（关闭）。</p>' +
+       '<p><b>CPU</b> 是估算值：先量当前主线程占用（空闲队列任务的执行时间 + 掉帧补偿），再按“本窗口收到的鼠标/键盘动作占全部窗口的比例”分摊到每行；底部一行给出窗口数、总内存、主线程总占用与存储占用。</p>' +
+       '<p>表格每秒自动刷新一次（挂在统一空闲队列上，关窗即停）。快捷键 <b>Ctrl+Esc</b> 呼出。</p>'
+  },
+  'write': {
+    t: '写字板',
+    h: '<h3>写字板</h3><p>正文用 Markdown 写：<b>**粗体**</b>、<i>_斜体_</i>、<code>`等宽`</code>、<code># 标题</code>、<code>- 列表</code>。' +
+       '「视图 → Markdown 预览」可看排版效果。</p>' +
+       '<ul><li><b>导出 / 导入 RTF</b>：导出把粗体变 <code>\\b</code>、斜体变 <code>\\i</code>、等宽变 <code>\\f1</code>，标题用更大字号（<code>\\fs40/34/30</code>），' +
+       '导入会把 RTF 里的这些样式还原成 Markdown 标记，中文按 SimSun 处理。</li>' +
+       '<li><b>打印预览</b>：按「每页行数」真分页，一页一张纸的样子，可上一页/下一页翻；' +
+       '「文件 → 页面设置…」改每页行数（默认 34 行）。</li>' +
+       '<li><b>导出 HTML</b> 生成 C: 盘 .HTM，可用 IE 浏览器打开。</li></ul>'
+  },
+  'cardfile': {
+    t: '卡片盒',
+    h: '<h3>卡片盒</h3><p>每张卡片一个标题 + 一段正文，保存在浏览器里。</p>' +
+       '<ul><li><b>文件 → 另存为 .CRD</b>：导出成文本格式，每张卡片以 <code>@@CARD 标题</code> 开头，正文跟在后面，可以直接用记事本改。</li>' +
+       '<li><b>文件 → 打开 .CRD</b>：整体替换当前卡片盒；<b>导入（合并）</b>：把文件里的卡片追加到现有卡片后面。</li>' +
+       '<li>还能「导出全部为 .TXT」（<code>===== 标题 =====</code> 分隔）与「导出为 .HTM」。</li>' +
+       '<li>搜索、按标题排序、打印在「搜索」菜单里。</li></ul>'
+  },
+  'regedit': {
+    t: '注册表编辑器',
+    h: '<h3>注册表编辑器</h3><p>虚拟注册表，三个根：HKEY_CLASSES_ROOT / HKEY_CURRENT_USER / HKEY_LOCAL_MACHINE。左树右值，点值可直接改。</p>' +
+       '<ul><li><b>导出全部 .REG</b>：写成 <code>Windows Registry Editor Version 5.00</code> 格式，纯数字值导成 <code>dword:000001f4</code>，其余导成带引号的字符串，每层键一个 <code>[路径]</code> 段。</li>' +
+       '<li><b>导出所选分支</b>：只导出左侧选中的那个键及其子键（<code>SELECT.REG</code>）。</li>' +
+       '<li><b>导入</b>：支持 <code>[键]</code> 建键、<code>[-键]</code> 删键、<code>@=</code> 默认值、<code>dword:</code> 数值；' +
+       '<code>hex:</code> 二进制值网页版不落地，会跳过并在结果里报数量。「替换同名键」会先把该键清空再写。</li>' +
+       '<li>只读保护打开后所有写入被拒绝，导出不受影响。</li></ul>'
+  },
+  'storage': {
+    t: '存储与数据安全',
+    h: '<h3>存储与数据安全</h3><p>所有数据都留在你自己的浏览器里（localStorage；老 IE 用 userData，再退到 cookie），按用户 uid 分命名空间，不上传任何服务器。</p>' +
+       '<ul><li><b>写盘校验</b>：每次保存都会立刻回读，写进去的和读出来的不一致就判定失败，自动回滚到上一版，并记进错误日志（窗口日志里能看到）。</li>' +
+       '<li><b>上一版快照</b>：每个键保存前会把旧值留在 <code>&lt;键&gt;.__prev</code>，主份损坏时读取会自动回退并自愈。</li>' +
+       '<li><b>体积查看</b>：任务列表底部显示存储占用（KB）与项数；控制面板 → 数据管理可以导出/清理。</li></ul>'
   },
   'log': {
     t: '窗口日志',

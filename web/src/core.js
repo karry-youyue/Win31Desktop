@@ -4,8 +4,8 @@
    纯 ES3 语法，IE6 可解析；不做任何网络请求。
    ========================================================================== */
 var W = {};
-W.VERSION      = '3.1.0.117-web.14';      /* 程序版本：改它会让“更新公告”重新弹出 */
-W.AGREEMENT    = '2026-12-19.12';         /* 协议版本：改它会让所有 cookie 失效、必须重新同意 */
+W.VERSION      = '3.1.0.117-web.15';      /* 程序版本：改它会让“更新公告”重新弹出 */
+W.AGREEMENT    = '2026-12-20.1';         /* 协议版本：改它会让所有 cookie 失效、必须重新同意 */
 W.BUILD_DATE   = '2026-12-20';
 
 /* ---------- ES3 环境补丁（IE6 起可用；现代浏览器自带，不会覆盖） ---------- */
@@ -338,13 +338,51 @@ W.json = {
   }
 };
 
+/* 清单第 74 项：写盘不原子、损坏无法恢复 → 写完回读校验，再留一份上一版快照 */
+W.storeFails = [];
 W.load = function (k, dft) {
   var s = W.get(k, null);
-  if (!s) return dft;
-  var v = W.json.parse(s);
-  return v === null ? dft : v;
+  if (s) {
+    var v = W.json.parse(s);
+    if (v !== null) return v;
+  }
+  /* 主份解析不出来：退回上一版快照，并把它写回主份自愈 */
+  var prev = W.get(k + '.__prev', null);
+  if (prev) {
+    var v2 = W.json.parse(prev);
+    if (v2 !== null) {
+      try { W.set(k, prev); } catch (e0) { }
+      W.storeFails.push({ t: W.dateStr(), k: k, why: '主份损坏，已回退上一版' });
+      return v2;
+    }
+  }
+  return s ? dft : dft;
 };
-W.save = function (k, v) { W.set(k, W.json.stringify(v)); };
+W.save = function (k, v) {
+  var s = W.json.stringify(v);
+  var prev = W.get(k, null);
+  try {
+    if (prev !== null && prev !== undefined) W.set(k + '.__prev', prev);
+    W.set(k, s);
+    if (W.get(k, null) !== s) throw new Error('verify-failed');
+    W.storeWrites = (W.storeWrites || 0) + 1;
+    return true;
+  } catch (e) {
+    try { if (prev !== null && prev !== undefined) W.set(k, prev); } catch (e2) { }
+    W.storeFails.push({ t: W.dateStr(), k: k, why: String(e && e.message || e) });
+    if (W.storeFails.length > 40) W.storeFails.shift();
+    return false;
+  }
+};
+/* 存储体检：后端、键数、占用字节、失败记录（系统信息/任务列表用） */
+W.storeUsage = function () {
+  var keys = W.store.all(''), i, bytes = 0, v;
+  for (i = 0; i < keys.length; i++) {
+    v = W.store.get(keys[i].replace(/^w31\./, ''));
+    if (v) bytes += v.length;
+  }
+  return { backend: W.store.kind(), keys: keys.length, bytes: bytes, fails: W.storeFails.length };
+};
 
 /* ---------- 浏览器判定 ---------- */
 W.ua = (function () {

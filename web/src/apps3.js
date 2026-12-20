@@ -642,6 +642,7 @@ W.apps.write = function (opts) {
           { label: '导入 RTF…', fn: importRtf },
           '-',
           { label: '打印预览', fn: preview },
+          { label: '页面设置…', fn: pageSetup },
           { label: '打印…', fn: function () { W.printDoc('写字板', ta.value); } }
         ]
       },
@@ -814,27 +815,117 @@ W.apps.write = function (opts) {
     W.fs.write(name.replace(/\.[A-Z0-9]+$/, '') + '.HTM', md(ta.value));
     st.innerHTML = '已导出 ' + name.replace(/\.[A-Z0-9]+$/, '') + '.HTM';
   }
+  /* ---- 清单第 57 项：RTF 子集 —— **粗体** / _斜体_ / `等宽` / 标题字号 ---- */
+  function rtfEsc(t) {
+    return String(t).replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}');
+  }
+  function rtfInline(t) {
+    var x = rtfEsc(t);
+    x = x.replace(/\*\*([^*]+)\*\*/g, '{\\b $1}');
+    x = x.replace(/_([^_]+)_/g, '{\\i $1}');
+    x = x.replace(/`([^`]+)`/g, '{\\f1 $1}');
+    return x;
+  }
   function exportRtf() {
-    var txt = ta.value.replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/\n/g, '\\par\n');
-    var rtf = '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 SimSun;}}\\f0\\fs28 ' + txt + '}';
-    W.fs.write('DOC.RTF', rtf);
-    st.innerHTML = '已导出 DOC.RTF';
+    var lines = ta.value.split('\n'), out = ['{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 SimSun;}{\\f1 Courier New;}}'], i, L, sz;
+    for (i = 0; i < lines.length; i++) {
+      L = lines[i];
+      sz = 28;                                  /* 14pt */
+      if (/^### /.test(L)) { sz = 30; L = L.substring(4); }
+      else if (/^## /.test(L)) { sz = 34; L = L.substring(3); }
+      else if (/^# /.test(L)) { sz = 40; L = L.substring(2); }
+      if (/^[-*] /.test(L)) L = '\\u8226? ' + L.substring(2);
+      out.push('\\pard\\fs' + sz + (sz > 28 ? '\\b ' : '') + rtfInline(L) + (sz > 28 ? '\\b0' : '') + '\\par');
+    }
+    out.push('}');
+    var nm = W.trim(win.title.replace('写字板 - ', '')).replace(/\.[A-Z0-9]+$/, '');
+    if (!nm || nm === '无标题') nm = 'DOC';
+    nm = nm.toUpperCase() + '.RTF';
+    W.fs.write(nm, out.join('\r\n'));
+    st.innerHTML = '已导出 C:\\' + nm + '（' + lines.length + ' 段）';
   }
   function importRtf() {
-    var rec = W.fs.read('DOC.RTF');
-    if (!rec) { W.alert('导入 RTF', 'C: 盘没有 DOC.RTF'); return; }
-    var s = rec.text;
-    s = s.replace(/\\par\s*/g, '\n').replace(/\\\{/g, '{').replace(/\\\}/g, '}').replace(/\\\\/g, '\\');
-    s = s.replace(/\{\\fonttbl[^}]*\}/g, '').replace(/\{\*[^}]*\}/g, '');
-    s = s.replace(/\\[a-zA-Z]+-?\d* ?/g, '').replace(/[{}]/g, '');
-    ta.value = s;
-    st.innerHTML = '已导入 DOC.RTF';
+    var name = 'DOC.RTF', rec = W.fs.read(name);
+    if (!rec) {
+      var files = W.fs.list('C'), i, rtf = null;
+      for (i = 0; i < files.length; i++) if (/\.RTF$/i.test(files[i].name)) { rtf = files[i].name; break; }
+      if (!rtf) { W.alert('导入 RTF', 'C: 盘没有 .RTF 文件'); return; }
+      rec = W.fs.read(rtf);
+      name = rtf;
+    }
+    var x = rec.text;
+    /* 字体表/颜色表允许一层嵌套花括号，先整段去掉 */
+    x = x.replace(/\{\\fonttbl(?:[^{}]|\{[^{}]*\})*\}/g, '')
+         .replace(/\{\\colortbl(?:[^{}]|\{[^{}]*\})*\}/g, '')
+         .replace(/\{\*[^{}]*\}/g, '');
+    /* 成组的样式先还原成 Markdown 标记 */
+    x = x.replace(/\{\\b ([^{}]*)\}/g, '**$1**')
+         .replace(/\{\\i ([^{}]*)\}/g, '_$1_')
+         .replace(/\{\\f1 ([^{}]*)\}/g, '`$1`');
+    /* 成对开关的写法：\b 文字\b0 */
+    x = x.replace(/\\b ([^\\{}]*)\\b0/g, '**$1**')
+         .replace(/\\i ([^\\{}]*)\\i0/g, '_$1_')
+         .replace(/\\f1 ([^\\{}]*)\\f1/g, '`$1`');
+    x = x.replace(/\\u8226\?\s?/g, '- ');
+    x = x.replace(/\\par[d]?\s*/g, '\n');
+    x = x.replace(/\\\{/g, '{').replace(/\\\}/g, '}').replace(/\\\\/g, '\\');
+    x = x.replace(/\\[a-zA-Z]+-?\d* ?/g, '').replace(/[{}]/g, '');
+    ta.value = x;
+    st.innerHTML = '已导入 C:\\' + name + '（RTF → Markdown 标记）';
+  }
+
+  /* ---- 清单第 57 项：真分页打印预览（每页行数可设） ---- */
+  function pageLines() {
+    var v = parseInt(W.get('write.pageLines', '34'), 10);
+    return (isNaN(v) || v < 8) ? 34 : v;
+  }
+  function pageSetup() {
+    W.prompt('页面设置', '每页行数（A4 纵向约 34 行）：', String(pageLines()), function (v) {
+      var n = parseInt(v, 10);
+      if (isNaN(n) || n < 8 || n > 120) { W.alert('页面设置', '请输入 8～120 之间的行数。'); return; }
+      W.set('write.pageLines', String(n));
+      st.innerHTML = '每页 ' + n + ' 行';
+    });
+  }
+  function preview() {
+    var lines = ta.value.split('\n'), per = pageLines();
+    var total = Math.max(1, Math.ceil(lines.length / per)), cur = 0;
+    var d = W.dialog({
+      title: '打印预览', w: 460, h: 470,
+      html: '<div id="__pvw" style="height:340px;overflow:auto;background:#808080;padding:8px;text-align:center"></div>' +
+        '<div id="__pgn" style="text-align:center;font-size:11px;padding-top:4px;color:#000"></div>',
+      buttons: [
+        { label: '上一页', fn: function () { if (cur > 0) { cur--; draw(); } return false; } },
+        { label: '下一页', fn: function () { if (cur < total - 1) { cur++; draw(); } return false; } },
+        { label: '打印', pri: true, fn: function () { W.printDoc('写字板', ta.value); } },
+        { label: '关闭' }
+      ]
+    });
+    function draw() {
+      var part = lines.slice(cur * per, (cur + 1) * per).join('\n');
+      W.$('__pvw').innerHTML = '<div style="width:300px;height:352px;margin:0 auto;background:#fff;' +
+        'border:1px solid #404040;padding:20px 24px;text-align:left;overflow:hidden;' +
+        'box-shadow:3px 3px 0 #606060;font-size:12px">' + md(part) + '</div>';
+      W.$('__pgn').innerHTML = '第 ' + (cur + 1) + ' / ' + total + ' 页 · 每页 ' + per + ' 行 · 全文 ' + lines.length + ' 行';
+    }
+    draw();
+    d.data.page = function (n) { cur = Math.max(0, Math.min(total - 1, n)); draw(); return cur + 1; };
+    d.data.pages = function () { return total; };
+    return d;
   }
 
   W.on(ta, 'keydown', function (e) {
     e = e || window.event;
     if (e.ctrlKey && e.keyCode === 83) { save(); if (e.preventDefault) e.preventDefault(); }
   });
+  /* 自测钩子 */
+  win.data.rtf = exportRtf;
+  win.data.imp = importRtf;
+  win.data.pv = preview;
+  win.data.doc = function () { return ta.value; };
+  win.data.setDoc = function (v) { ta.value = v; };
+  win.data.pageLines = pageLines;
+  win.data.pages = function () { return Math.max(1, Math.ceil(ta.value.split('\n').length / pageLines())); };
   return win;
 };
 
@@ -1342,8 +1433,10 @@ W.apps.regedit = function (opts) {
         { label: '删除…', fn: delSel },
         { label: '只读保护（开/关）', fn: toggleRO },
         '-',
-        { label: '导出 .REG…', fn: exportReg },
-        { label: '导入 .REG…', fn: importReg },
+        { label: '导出全部 .REG…', fn: function () { exportReg(false); } },
+        { label: '导出所选分支…', fn: function () { exportReg(true); } },
+        { label: '导入 .REG（合并）…', fn: function () { importReg(false); } },
+        { label: '导入 .REG（替换同名键）…', fn: function () { importReg(true); } },
         { label: '搜索…', fn: search }
       ] },
       { label: '帮助(H)', items: [{ label: '帮助主题', key: 'F1', fn: function () { W.launch('help', { topic: 'regedit' }); } }] }
@@ -1505,47 +1598,98 @@ W.apps.regedit = function (opts) {
   }
   function toggleRO() { ro = !ro; W.set('reg.ro', ro ? '1' : '0'); render(); }
 
-  function exportReg() {
-    var lines = ['REGEDIT4', ''];
-    function walk(node, base) {
-      lines.push('[' + base + ']');
-      for (var k in node) {
-        if (!node.hasOwnProperty(k)) continue;
-        if (typeof node[k] === 'object') continue;
-        lines.push('"' + k + '"="' + String(node[k]).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"');
-      }
-      lines.push('');
-      for (var k2 in node) if (node.hasOwnProperty(k2) && typeof node[k2] === 'object') walk(node[k2], base + '\\' + k2);
+  /* 清单第 36 项：REGEDIT5 文本，DWORD 用 dword: 前缀，字符串照旧加引号 */
+  function regEsc(v) {
+    return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+  function isDword(v) {
+    return typeof v === 'string' && /^\d+$/.test(v) && parseInt(v, 10) >= 0 && parseInt(v, 10) <= 4294967295;
+  }
+  function dwordHex(v) {
+    var h = parseInt(v, 10).toString(16).toLowerCase(), i;
+    while (h.length < 8) h = '0' + h;
+    return h;
+  }
+  function walkOut(node, base, lines) {
+    var k, subs = [], vals = 0;
+    lines.push('[' + base + ']');
+    for (k in node) {
+      if (!node.hasOwnProperty(k)) continue;
+      if (typeof node[k] === 'object') { subs.push(k); continue; }
+      if (isDword(node[k])) lines.push('"' + regEsc(k) + '"=dword:' + dwordHex(node[k]));
+      else lines.push('"' + regEsc(k) + '"="' + regEsc(node[k]) + '"');
+      vals++;
     }
-    for (var k in reg) if (reg.hasOwnProperty(k)) walk(reg[k], k);
-    W.fs.write('EXPORT.REG', lines.join('\r\n'));
-    W.alert('导出', '已导出 C:\\EXPORT.REG');
+    if (!vals) lines.push('@=""');
+    lines.push('');
+    for (k = 0; k < subs.length; k++) walkOut(node[subs[k]], base + '\\' + subs[k], lines);
   }
 
-  function importReg() {
-    var rec = W.fs.read('EXPORT.REG');
-    if (!rec) { W.alert('导入', 'C: 盘没有 EXPORT.REG'); return; }
-    var lines = rec.text.split(/\r?\n/), cur = null, i, n = 0;
-    for (i = 0; i < lines.length; i++) {
-      var L = W.trim(lines[i]);
+  function exportReg(onlySel) {
+    var lines = ['Windows Registry Editor Version 5.00', ''];
+    var base = onlySel ? pathStr() : '';
+    if (onlySel) {
+      var n = nodeAt(base);
+      if (!n) { W.alert('导出', '先选择一个键。'); return; }
+      walkOut(n, base, lines);
+    } else {
+      var k;
+      for (k in reg) if (reg.hasOwnProperty(k)) walkOut(reg[k], k, lines);
+    }
+    var nm = onlySel ? 'SELECT.REG' : 'EXPORT.REG';
+    W.fs.write(nm, lines.join('\r\n'));
+    W.fs.touchArc && W.fs.touchArc('C', '', nm);
+    var keys = 0, i;
+    for (i = 0; i < lines.length; i++) if (lines[i].charAt(0) === '[') keys++;
+    W.alert('导出', '已导出 C:\\' + nm + '\n共 ' + keys + ' 个键、' + (lines.length - keys) + ' 行内容（REGEDIT5 格式）。');
+  }
+
+  /* 支持：[@Key] 建键、[-Key] 删键、@=默认值、dword:、hex: 跳过并计数 */
+  function importReg(replaceKeys) {
+    var name = 'EXPORT.REG';
+    var rec = W.fs.read(name);
+    if (!rec) { W.alert('导入', 'C: 盘没有 EXPORT.REG（可先导出一份再改）。'); return; }
+    var raw = rec.text.split(/\r?\n/), i, cur = null, nVal = 0, nKey = 0, nSkip = 0, nDel = 0;
+    for (i = 0; i < raw.length; i++) {
+      var L = W.trim(raw[i]);
       if (!L || L.charAt(0) === ';') continue;
+      if (/^Windows Registry Editor/i.test(L) || /^REGEDIT4$/i.test(L)) continue;
       if (L.charAt(0) === '[') {
-        var p = L.substring(1, L.length - 1).split('\\');
+        var body = L.substring(1, L.length - 1);
+        var del = body.charAt(0) === '-';
+        if (del) body = body.substring(1);
+        var p2 = body.split('\\'), j;
         cur = reg;
-        for (var j = 0; j < p.length; j++) {
-          if (!cur[p[j]]) cur[p[j]] = {};
-          cur = cur[p[j]];
+        for (j = 0; j < p2.length; j++) {
+          if (del && j === p2.length - 1) { if (cur[p2[j]]) { delete cur[p2[j]]; nDel++; } cur = null; break; }
+          if (replaceKeys && j === p2.length - 1) cur[p2[j]] = {};
+          if (!cur[p2[j]]) cur[p2[j]] = {};
+          cur = cur[p2[j]];
+          if (typeof cur !== 'object') { cur = null; break; }
         }
-      } else if (cur && L.indexOf('=') > 0) {
-        var eq = L.indexOf('=');
-        var k = L.substring(1, eq - 1);
-        var v = L.substring(eq + 1).replace(/^"|"$/g, '');
-        cur[k] = v; n++;
+        if (cur && !del) nKey++;
+        continue;
+      }
+      if (!cur || L.indexOf('=') < 0) continue;
+      var eq = L.indexOf('=');
+      var nm = L.substring(0, eq);
+      var val = L.substring(eq + 1);
+      if (nm === '@') nm = '(默认)';
+      else nm = nm.replace(/^"|"$/g, '').replace(/\\"/g, '"');
+      if (/^dword:/i.test(val)) {
+        cur[nm] = String(parseInt(val.substring(6), 16));
+        nVal++;
+      } else if (/^hex/i.test(val)) {
+        nSkip++;                      /* 二进制值网页版不落地，只统计 */
+      } else {
+        cur[nm] = val.replace(/^"|"$/g, '').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+        nVal++;
       }
     }
     W.save('registry', reg);
     render();
-    W.alert('导入', '已导入 ' + n + ' 个值。');
+    W.alert('导入', '已合并 ' + nKey + ' 个键、写入 ' + nVal + ' 个值' +
+      (nDel ? '、删除 ' + nDel + ' 个键' : '') + (nSkip ? '、跳过 ' + nSkip + ' 个二进制值（hex）' : '') + '。');
   }
 
   function search() {
@@ -1565,6 +1709,11 @@ W.apps.regedit = function (opts) {
   }
 
   render();
+  /* 自测钩子：导出/导入/读回 */
+  win.data.exp = exportReg;
+  win.data.imp = importReg;
+  win.data.pick = function (pth) { selPath = String(pth).split('\\'); render(); return pathStr(); };
+  win.data.reg = function () { return W.load('registry', {}); };
   return win;
 };
 

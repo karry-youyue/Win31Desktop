@@ -1485,6 +1485,19 @@ W.apps.cardfile = function (opts) {
     title: 'Cardfile', app: 'cardfile', w: 460, h: 360, mem: 32,
     x: opts && opts.x, y: opts && opts.y,
     menu: [
+      {
+        label: '文件(F)', items: [
+          { label: '新建卡片盒', fn: function () { newBox(); } },
+          { label: '打开 .CRD…', fn: function () { openCrd(); } },
+          { label: '另存为 .CRD…', fn: function () { saveCrd(); } },
+          '-',
+          { label: '导入（合并到当前盒）…', fn: function () { importCrd(); } },
+          { label: '导出全部为 .TXT', fn: function () { exportTxt(); } },
+          { label: '导出为 .HTM', fn: function () { exportHtml(); } },
+          '-',
+          { label: '关闭', fn: function () { win.close(); } }
+        ]
+      },
       { label: '卡片(C)', items: [
         { label: '新建卡片', fn: function () { cards.push({ title: '新卡片', text: '' }); idx = cards.length - 1; render(); } },
         { label: '删除卡片', fn: function () { if (cards.length <= 1) return; cards.splice(idx, 1); idx = 0; render(); } },
@@ -1514,6 +1527,108 @@ W.apps.cardfile = function (opts) {
   var bar = W.el('div');
   bar.style.marginTop = '4px';
   box.appendChild(bar);
+
+  /* ---- 清单第 58 项：批量导入导出 ---- */
+  function crdText() {
+    var out = [], i;
+    for (i = 0; i < cards.length; i++) {
+      out.push('@@CARD ' + String(cards[i].title || '无标题').replace(/[\r\n]/g, ' '));
+      out.push(String(cards[i].text || '').replace(/\r/g, ''));
+    }
+    return out.join('\n');
+  }
+  function parseCrd(txt) {
+    var lines = String(txt || '').split(/\r?\n/), out = [], cur = null, i, L;
+    for (i = 0; i < lines.length; i++) {
+      L = lines[i];
+      if (/^@@CARD/.test(L)) {
+        if (cur) out.push(cur);
+        cur = { title: W.trim(L.replace(/^@@CARD\s*/, '')) || '无标题', body: [] };
+        continue;
+      }
+      if (!cur) {
+        if (!W.trim(L)) continue;
+        cur = { title: W.trim(L).substring(0, 40), body: [] };
+        continue;
+      }
+      cur.body.push(L);
+    }
+    if (cur) out.push(cur);
+    var res = [], j;
+    for (j = 0; j < out.length; j++) {
+      res.push({ title: out[j].title, text: W.trim(out[j].body.join('\n')) });
+    }
+    return res;
+  }
+  function stashAll() { stash(); }
+  function newBox() {
+    W.confirm('新建卡片盒', '会清空当前所有卡片（已存到浏览器里的也会被覆盖），确定吗？', function () {
+      cards = [{ title: '新卡片', text: '' }];
+      idx = 0;
+      W.save('cardfile', cards);
+      render();
+    });
+  }
+  function openCrd() {
+    W.prompt('打开卡片盒', '文件名（如 CARDS.CRD）：', 'CARDS.CRD', function (n) {
+      var rec = W.fs.read(W.trim(n).toUpperCase());
+      if (!rec) { W.alert('打开卡片盒', 'C: 盘找不到 ' + n); return; }
+      var got = parseCrd(rec.text);
+      if (!got.length) { W.alert('打开卡片盒', '这个文件里没有卡片。'); return; }
+      cards = got;
+      idx = 0;
+      W.save('cardfile', cards);
+      render();
+      W.alert('打开卡片盒', '已载入 ' + got.length + ' 张卡片。');
+    });
+  }
+  function saveCrd() {
+    stashAll();
+    W.prompt('另存为', '文件名：', 'CARDS.CRD', function (n) {
+      n = W.trim(n).toUpperCase() || 'CARDS.CRD';
+      if (!/\.CRD$/.test(n)) n += '.CRD';
+      W.fs.write(n, crdText());
+      W.alert('另存为', '已保存 C:\\' + n + '（' + cards.length + ' 张卡片）。');
+    });
+  }
+  function importCrd() {
+    W.prompt('导入卡片盒', '文件名（.CRD；也接受 .TXT，空行分段）：', 'CARDS.CRD', function (n) {
+      var rec = W.fs.read(W.trim(n).toUpperCase());
+      if (!rec) { W.alert('导入', 'C: 盘找不到 ' + n); return; }
+      var got = parseCrd(rec.text);
+      if (!got.length) { W.alert('导入', '没有解析出卡片。'); return; }
+      stashAll();
+      cards = cards.concat(got);
+      idx = cards.length - got.length;
+      W.save('cardfile', cards);
+      render();
+      W.alert('导入', '已合并 ' + got.length + ' 张卡片，现在共 ' + cards.length + ' 张。');
+    });
+  }
+  function exportTxt() {
+    stashAll();
+    var out = [], i;
+    for (i = 0; i < cards.length; i++) {
+      out.push('===== ' + cards[i].title + ' =====');
+      out.push(cards[i].text);
+      out.push('');
+    }
+    W.fs.write('CARDS.TXT', out.join('\r\n'));
+    W.alert('导出', '已导出 C:\\CARDS.TXT（' + cards.length + ' 张卡片）。');
+  }
+  function exportHtml() {
+    stashAll();
+    var out = ['<html><head><meta charset="utf-8"><title>卡片盒</title></head><body style="font-family:SimSun,serif">'], i;
+    out.push('<h2>卡片盒（' + cards.length + ' 张）</h2>');
+    for (i = 0; i < cards.length; i++) {
+      out.push('<div style="border:1px solid #808080;padding:8px;margin:8px 0">' +
+        '<h3 style="margin:0 0 6px">' + W.esc(cards[i].title) + '</h3>' +
+        '<pre style="margin:0;white-space:pre-wrap">' + W.esc(cards[i].text) + '</pre></div>');
+    }
+    out.push('</body></html>');
+    W.fs.write('CARDS.HTM', out.join('\r\n'));
+    W.alert('导出', '已导出 C:\\CARDS.HTM。');
+  }
 
   function render() {
     var c = cards[idx] || { title: '', text: '' };
@@ -1545,6 +1660,21 @@ W.apps.cardfile = function (opts) {
   b4.onclick = function () { stash(); W.printDoc('卡片：' + cards[idx].title, cards[idx].text); };
   bar.appendChild(b4);
   render();
+  /* 自测钩子 */
+  win.data.count = function () { return cards.length; };
+  win.data.crd = function () { return crdText(); };
+  win.data.exportTo = function (n) { stashAll(); W.fs.write(String(n).toUpperCase(), crdText()); return cards.length; };
+  win.data.importFrom = function (n) {
+    var rec = W.fs.read(String(n).toUpperCase());
+    if (!rec) return -1;
+    stashAll();
+    var got = parseCrd(rec.text);
+    cards = cards.concat(got);
+    W.save('cardfile', cards);
+    idx = cards.length - got.length;
+    render();
+    return got.length;
+  };
   return win;
 };
 
