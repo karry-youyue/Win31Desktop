@@ -119,6 +119,33 @@ COLORREF g_colorTitleBg = RGB(0x00, 0x00, 0x80);
 COLORREF g_colorTitleText = RGB(0xFF, 0xFF, 0xFF);
 // ---- #28 键盘布局（0 QWERTY 1 Dvorak 2 AZERTY 3 QWERTZ）----
 int g_kbLayout = 0;
+// ---- 显示模式：启动按最小模式 640×480 / 16 色起步，控制面板可调分辨率 ----
+struct DispRes { int w, h; const char* label; };
+static const DispRes g_dispRes[] = {
+	{640, 480, "640 × 480 (VGA)"},
+	{800, 600, "800 × 600 (SVGA)"},
+	{1024, 768, "1024 × 768 (XGA)"}
+};
+static const int g_dispResCount = 3;
+int g_dispResIdx = 0;          // 下标进 g_dispRes
+int g_dispColors = 16;         // 16 或 256
+// VGA 标准 16 色调色板（索引即 EGA/VGA 原色值）
+static const COLORREF g_vga16[16] = {
+	RGB(0x00, 0x00, 0x00), RGB(0x80, 0x00, 0x00), RGB(0x00, 0x80, 0x00), RGB(0x80, 0x80, 0x00),
+	RGB(0x00, 0x00, 0x80), RGB(0x80, 0x00, 0x80), RGB(0x00, 0x80, 0x80), RGB(0xC0, 0xC0, 0xC0),
+	RGB(0x80, 0x80, 0x80), RGB(0xFF, 0x00, 0x00), RGB(0x00, 0xFF, 0x00), RGB(0xFF, 0xFF, 0x00),
+	RGB(0x00, 0x00, 0xFF), RGB(0xFF, 0x00, 0xFF), RGB(0x00, 0xFF, 0xFF), RGB(0xFF, 0xFF, 0xFF)
+};
+static COLORREF SnapToVga16(COLORREF c) {
+	int r = GetRValue(c), g = GetGValue(c), b = GetBValue(c);
+	int best = 0, bd = 1 << 30;
+	for (int i = 0; i < 16; i++) {
+		int dr = r - GetRValue(g_vga16[i]), dg = g - GetGValue(g_vga16[i]), db = b - GetBValue(g_vga16[i]);
+		int d = dr * dr + dg * dg + db * db;
+		if (d < bd) { bd = d; best = i; }
+	}
+	return g_vga16[best];
+}
 // ---- #29 深色模式：跟随系统 AppsUseLightTheme ----
 bool g_darkMode = false;
 // ---- #24 WEP 退出链：注册的回调在退出时按注册逆序执行 ----
@@ -1269,6 +1296,18 @@ char low[MAX_PATH];
 	else if (hcOv == 0) g_highContrast = false;
 	else DetectHighContrast();
 	if (g_highContrast) ApplyHighContrastColors();
+	// 显示模式：分辨率下标 + 颜色数；缺省 640×480 / 16 色（最小模式）
+	g_dispResIdx = IniGetInt("display", "Resolution", 0);
+	if (g_dispResIdx < 0 || g_dispResIdx >= g_dispResCount) g_dispResIdx = 0;
+	g_dispColors = IniGetInt("display", "Colors", 16);
+	if (g_dispColors != 16 && g_dispColors != 256) g_dispColors = 16;
+	if (g_dispColors == 16) {
+		g_colorDesktopBg = SnapToVga16(g_colorDesktopBg);
+		g_colorTitleBg = SnapToVga16(g_colorTitleBg);
+		g_colorTitleText = SnapToVga16(g_colorTitleText);
+		g_patternBg = SnapToVga16(g_patternBg);
+		g_patternFg = SnapToVga16(g_patternFg);
+	}
 	BuildPatternBitmap();
 }
 static void SaveSettings() {
@@ -1302,6 +1341,8 @@ char low[MAX_PATH];
 	IniSetInt("screensaver", "Type", g_saverType);
 	IniSetInt("screensaver", "Timeout", g_saverTimeoutMin);
 	IniSetStr("screensaver", "Password", g_saverPassword);
+	IniSetInt("display", "Resolution", g_dispResIdx);
+	IniSetInt("display", "Colors", g_dispColors);
 	if (g_hDesktop && IsWindow(g_hDesktop)) {
 		RECT r;
 
@@ -2882,33 +2923,15 @@ ApplyColorScheme();
 
 	}
 
-	case WM_DISPLAYCHANGE: {   // #30 插拔显示器/改分辨率：桌面重新铺满虚拟屏幕
-
-	if (
-IniGetInt("display", "MultiMonitor", 1) != 0) {
-
-		int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-
-	int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-
-	int w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-
-	int h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-	if (w > 0 && h > 0) {
-
-	SetWindowPos(hWnd, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-
-		char b[100];
-
-		sprintf(b, "显示器变化：虚拟桌面 %dx%d @ (%d,%d)", w, h, x, y);
-
-		ShowToast(b, 4000);
-
-	}
-
-		}
-
+	case WM_DISPLAYCHANGE: {   // 插拔显示器/改分辨率：按选定显示模式重新居中摆放
+		int dw = g_dispRes[g_dispResIdx].w, dh = g_dispRes[g_dispResIdx].h;
+		RECT wa;
+		SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+		int sw = wa.right - wa.left, sh = wa.bottom - wa.top;
+		if (dw > sw) dw = sw;
+		if (dh > sh) dh = sh;
+		SetWindowPos(hWnd, NULL, wa.left + (sw - dw) / 2, wa.top + (sh - dh) / 2,
+			dw, dh, SWP_NOZORDER | SWP_NOACTIVATE);
 		return 0;
 
 	}
@@ -14491,9 +14514,9 @@ static const CtrlItem g_ctrlItems[] = {
 	{4, "键盘"}, {5, "声音"}, {6, "字体"}, {7, "屏幕保护"},
 	{8, "光标"}, {9, "字体安装"},
 	{10, "日期/时间"}, {11, "国际"}, {12, "386 增强"},
-	{13, "驱动程序"}, {14, "打印机"}
+	{13, "驱动程序"}, {14, "打印机"}, {15, "显示"}
 };
-static const int g_ctrlCount = 15;
+static const int g_ctrlCount = 16;
 
 static void CtrlItemRect(int i, RECT* r) {
 	int col = i % 4, row = i / 4;
@@ -14524,6 +14547,30 @@ static void ApplyDesktopSettings() {
 	BuildPatternBitmap();
 	g_colorDesktopBg = g_patternBg;
 	if (g_hDesktop) InvalidateRect(g_hDesktop, NULL, TRUE);
+	SaveSettings();
+}
+
+// 显示模式：按选定分辨率把桌面窗口在工作区居中；16 色模式把桌面配色映射到 VGA 16 色
+static void ApplyDispMode() {
+	if (g_dispColors == 16) {
+		g_colorDesktopBg = SnapToVga16(g_colorDesktopBg);
+		g_colorTitleBg = SnapToVga16(g_colorTitleBg);
+		g_colorTitleText = SnapToVga16(g_colorTitleText);
+		g_patternBg = SnapToVga16(g_patternBg);
+		g_patternFg = SnapToVga16(g_patternFg);
+	}
+	BuildPatternBitmap();
+	g_colorDesktopBg = g_patternBg;
+	if (!g_hDesktop) { SaveSettings(); return; }
+	int dw = g_dispRes[g_dispResIdx].w, dh = g_dispRes[g_dispResIdx].h;
+	RECT wa;
+	SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+	int sw = wa.right - wa.left, sh = wa.bottom - wa.top;
+	if (dw > sw) dw = sw;
+	if (dh > sh) dh = sh;
+	SetWindowPos(g_hDesktop, NULL, wa.left + (sw - dw) / 2, wa.top + (sh - dh) / 2,
+		dw, dh, SWP_NOZORDER | SWP_NOACTIVATE);
+	InvalidateRect(g_hDesktop, NULL, TRUE);
 	SaveSettings();
 }
 
@@ -14655,11 +14702,11 @@ static void OpenCtrlPage(HWND owner, int page) {
 	static const char* titles[] = {"壁纸", "桌面图案", "颜色", "鼠标",
 								   "键盘", "声音", "字体", "屏幕保护",
 								   "光标", "字体安装", "日期/时间", "国际",
-								   "386 增强", "驱动程序", "打印机"};
+								   "386 增强", "驱动程序", "打印机", "显示"};
 	static const int ws[] = {420, 420, 380, 360, 380, 340, 400, 420, 420, 420,
-							 380, 430, 400, 440, 460};
+							 380, 430, 400, 440, 460, 420};
 	static const int hs[] = {200, 420, 220, 220, 240, 200, 340, 230, 300, 260,
-							 300, 360, 300, 340, 360};
+							 300, 360, 300, 340, 360, 240};
 	int sx = GetSystemMetrics(SM_CXSCREEN), sy = GetSystemMetrics(SM_CYSCREEN);
 	char title[128];
 	sprintf(title, "控制面板 - %s", titles[page]);
@@ -15172,6 +15219,25 @@ LRESULT CALLBACK CtrlPageWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 					CtrlButton(hWnd, "关闭", 350, 296, 90, 28, 5);
 					break;
 				}
+				case 15: {   // 显示：分辨率 / 颜色数
+					CtrlStatic(hWnd, "分辨率（桌面窗口尺寸）：", 16, 14, 260, 22, 100);
+					HWND cbRes = CreateWindowA("COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+											   16, 40, 260, 160, hWnd, (HMENU)10, g_hInst, NULL);
+					SendMessageA(cbRes, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+					for (int i = 0; i < g_dispResCount; i++) SendMessageA(cbRes, CB_ADDSTRING, 0, (LPARAM)g_dispRes[i].label);
+					SendMessageA(cbRes, CB_SETCURSEL, g_dispResIdx, 0);
+					CtrlStatic(hWnd, "颜色数：", 16, 86, 120, 22, 101);
+					HWND cbCol = CreateWindowA("COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+											   16, 110, 260, 160, hWnd, (HMENU)11, g_hInst, NULL);
+					SendMessageA(cbCol, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+					SendMessageA(cbCol, CB_ADDSTRING, 0, (LPARAM)"16 色 (VGA)");
+					SendMessageA(cbCol, CB_ADDSTRING, 0, (LPARAM)"256 色");
+					SendMessageA(cbCol, CB_SETCURSEL, g_dispColors == 16 ? 0 : 1, 0);
+					CtrlStatic(hWnd, "最小模式 640×480 / 16 色模拟 VGA；改完点应用，桌面即时调整。", 16, 152, 380, 36, 102);
+					CtrlButton(hWnd, "应用", 16, 186, 90, 28, 1);
+					CtrlButton(hWnd, "关闭", 300, 186, 90, 28, 5);
+					break;
+				}
 			}
 			return 0;
 		}
@@ -15662,6 +15728,17 @@ LRESULT CALLBACK CtrlPageWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 						if (sel < 0 || sel >= (int)prn.size()) break;
 						IniSetInt("printers", "Default", sel);
 						SetDlgItemTextA(hWnd, 101, "已设为默认打印机");
+					}
+					break;
+				}
+				case 15: {   // 显示：分辨率 / 颜色数
+					if (id == 5) { DestroyWindow(hWnd); break; }
+					if (id == 1) {
+						int r = (int)SendMessageA(GetDlgItem(hWnd, 10), CB_GETCURSEL, 0, 0);
+						int c = (int)SendMessageA(GetDlgItem(hWnd, 11), CB_GETCURSEL, 0, 0);
+						if (r >= 0 && r < g_dispResCount) g_dispResIdx = r;
+						g_dispColors = (c == 1) ? 256 : 16;
+						ApplyDispMode();
 					}
 					break;
 				}
@@ -16917,6 +16994,10 @@ static const char* HELP_TOPICS[][2] = {
 			 "复刻 Windows 3.x 的历史引导方式：程序先进入一层黑底白字的 MS-DOS 风格命令行，\n"
 			 "本地支持 WIN、VER、DIR、HELP、CLS、EXIT；输入 WIN 才引导进图形桌面。\n"
 			 "直通参数（屏保、打开文件、pdf、html、重置）不弹引导壳，直接进桌面。"},
+	{"显示（分辨率 / 颜色）", "显示设置（控制面板 → 显示）\n\n"
+			 "开机按最小模式启动：640×480、16 色（VGA 标准 16 色调色板），复刻早期 VGA 显卡的观感。\n"
+			 "在控制面板「显示」页可以把分辨率换成 800×600（SVGA）或 1024×768（XGA），\n"
+			 "颜色数可以在 16 色与 256 色之间切换；点「应用」桌面窗口即时居中调整，配置写回 WIN.INI，下次开机保持。"},
 	{"IE 浏览器", "IE 浏览器（命令 220）\n\n"
 				   "内嵌 IE 控件（WebBrowser）的浏览器窗口：地址栏 + 后退 / 前进 / 停止 / 刷新 / 主页 / 转到。\n"
 				   "输入不带协议的地址会自动补 https://；输入带空格的词会走 Bing 搜索。\n"
@@ -25426,7 +25507,7 @@ static void HostApiInit() {
 	g_hostApi.Log = HostLogText;
 	g_hostApi.IniGet = HostIniGet;
 	g_hostApi.desktop = g_hDesktop;
-	g_hostApi.version = "3.1.0.119";
+	g_hostApi.version = "3.1.0.120";
 	g_hostApiReady = true;
 }
 
@@ -30841,36 +30922,17 @@ CreateWindowEx(0, DESKTOP_CLASS, "Windows 3.1 桌面模拟器",
 	}
 	EnsureWin31Wallpaper();
 	{
-		// #30 多显示器：开启时把桌面铺到整个虚拟屏幕（SM_XVIRTUALSCREEN…），否则只占主屏工作区
-
-	RECT r;
-
-bool multi = IniGetInt("display", "MultiMonitor", 1) != 0;
-
-	if (multi) {
-
-	r.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
-
-		r.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-
-		r.right = r.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
-
-		r.bottom = r.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
+		// 显示模式：按选定分辨率在工作区居中；缺省最小模式 640×480 / 16 色
+		int dw = g_dispRes[g_dispResIdx].w, dh = g_dispRes[g_dispResIdx].h;
+		RECT wa;
+		SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+		int sw = wa.right - wa.left, sh = wa.bottom - wa.top;
+		if (dw > sw) dw = sw;
+		if (dh > sh) dh = sh;
+		SetWindowPos(g_hDesktop, NULL, wa.left + (sw - dw) / 2, wa.top + (sh - dh) / 2,
+			dw, dh, SWP_NOZORDER | SWP_NOACTIVATE);
 	}
 
-	if (!multi || (r.right - r.left) <= 0 || (r.bottom - r.top) <= 0) {
-
-	RECT wa;
-
-		if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0)) r = wa;
-
-	}
-
-	SetWindowPos(g_hDesktop, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top,
-
-	 SWP_NOZORDER | SWP_NOACTIVATE);
-	}
 	// 启动先过 MS-DOS 风格命令行：输 win 才进桌面（复刻 3.x 必须从 DOS 引导的历史行为）；
 	// 直通参数（屏保 / 重置 / 打开文件 / pdf / html）不弹引导壳，直接进桌面。
 	if (!bootSaver && !bootReset && bootOpen.empty() && cliPdfSrc.empty() && cliHtmlSrc.empty())
