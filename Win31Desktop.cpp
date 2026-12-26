@@ -92,7 +92,8 @@ enum AppType {
 	APP_PACKAGER,
 	APP_FONTVIEW,
 	APP_CHAT,
-	APP_PRINTMAN}
+	APP_PRINTMAN,
+	APP_FREDOS}
 ;
 static LRESULT CALLBACK SndRecWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 static LRESULT CALLBACK MacroRecWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -526,6 +527,9 @@ LRESULT CALLBACK CppEditWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK PyEditWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK InputDlgWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK IEWndProc(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK FredOSWndProc(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK BootDOSWndProc(HWND, UINT, WPARAM, LPARAM);
+static void RunBootDOSShell();
 // ======================== 辅助函数 ========================
 void Draw3DRect(HDC hdc, RECT* rect, bool raised);
 HWND CreateApplication(int appType, HWND parent, int x, int y, int w, int h);
@@ -1472,6 +1476,12 @@ void RegisterAppClasses(HINSTANCE hInst) {
 	wc.lpfnWndProc = PrintManWndProc;
 	wc.lpszClassName = "Win31PrintMan";
 	RegisterClassEx(&wc);
+	wc.lpfnWndProc = FredOSWndProc;
+	wc.lpszClassName = "Win31FredOS";
+	RegisterClassEx(&wc);
+	wc.lpfnWndProc = BootDOSWndProc;
+	wc.lpszClassName = "Win31BootDOS";
+	RegisterClassEx(&wc);
 	wc.lpfnWndProc = FontViewWndProc;
 	wc.lpszClassName = "Win31FontView";
 	RegisterClassEx(&wc);
@@ -1737,6 +1747,12 @@ HWND CreateApplication(int appType, HWND parent, int x, int y, int w, int h) {
  w=520;
  h=380;
  break;
+
+	case APP_FREDOS: title = "FredOS 16 位系统";
+	 className = "Win31FredOS";
+	 w=520;
+	 h=360;
+	 break;
 	}
 
 	// 记事本 / 写字板是「一个窗口多标签」的 MDI 式程序，文档列表与标签条都是全局的；
@@ -2251,6 +2267,8 @@ LRESULT CALLBACK DesktopWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPara
 	AppendMenu(hAppMenu, MF_STRING, 239, "聊天（Chat）");
 
 	AppendMenu(hAppMenu, MF_STRING, 240, "打印管理器（Print Manager）");
+
+	AppendMenu(hAppMenu, MF_STRING, 241, "FredOS 16 位系统（16-bit OS）");
 
 	AppendMenu(hAppMenu, MF_STRING, 220, "IE 浏览器（Chromium 内核）");
 
@@ -3205,6 +3223,9 @@ GameStatsOpen();
 	case 240: CreateApplication(APP_PRINTMAN, hWnd, 170, 110, 520, 380);
  break;
 
+	case 241: CreateApplication(APP_FREDOS, hWnd, 160, 90, 520, 360);
+ break;
+
 		case 300:
 
 		CreateApplication(APP_WINVER, hWnd,
@@ -4099,6 +4120,7 @@ static const PMNameMap g_pmNameMap[] = {
 	{"字体查看器", APP_FONTVIEW}
 , {"聊天", APP_CHAT}
 , {"打印管理器", APP_PRINTMAN}
+, {"FredOS 16 位系统", APP_FREDOS}
 ,
 	{"Windows 版本", APP_WINVER}
 , {"关于", APP_ABOUT}
@@ -4620,6 +4642,8 @@ static void PMDefaultGroups() {
 );
 	g2.items.push_back({"宏录制器", APP_MACROREC, ""}
 );
+	g2.items.push_back({"FredOS 16 位系统", APP_FREDOS, ""}
+);
 	g2.items.push_back({"IE 浏览器", APP_IE, ""}
 );
 	g2.items.push_back({"下载管理器", -1, "", 353}
@@ -4737,6 +4761,7 @@ static const PMSpec g_pmBuiltins[] = {
 , {"附件", "媒体播放器", APP_MPLAYER, 0}
 ,
 	{"附件", "宏录制器", APP_MACROREC, 0}
+, {"附件", "FredOS 16 位系统", APP_FREDOS, 0}
 , {"附件", "IE 浏览器", APP_IE, 0}
 ,
 	{"附件", "帮助", APP_HELP, 0}
@@ -16883,6 +16908,15 @@ static const char* HELP_TOPICS[][2] = {
 			   "（连 127.0.0.1 或对方 IP）。\n"
 			   "日志区分 [我] / [对方] / [系统]，输入框回车或点「发送」发出。\n"
 			   "每个窗口的 socket 独立，所以可以同时开多个会话互不干扰。"},
+	{"FredOS 16 位系统", "FredOS 16 位系统（命令 241）\n\n"
+			 "把 GitHub 上的极简 16 位教学操作系统 FredOS 复刻成一个独立文本窗口：\n"
+			 "启动即显示 `-=FredOS=-` 与 `Work in Progress`，配一个极简本地命令行。\n"
+			 "命令：HELP 查看帮助、VER 版本号、DIR 列目录、CLEAR 清屏、EXIT 关闭；其余命令回 Work in Progress。\n"
+			 "FredOS 本体是 512 字节引导扇区，没有命令行与文件系统，本窗口在 Win32 内复刻其文本输出与极简 shell。"},
+	{"DOS 引导命令行", "开机 DOS 引导命令行（启动外壳）\n\n"
+			 "复刻 Windows 3.x 的历史引导方式：程序先进入一层黑底白字的 MS-DOS 风格命令行，\n"
+			 "本地支持 WIN、VER、DIR、HELP、CLS、EXIT；输入 WIN 才引导进图形桌面。\n"
+			 "直通参数（屏保、打开文件、pdf、html、重置）不弹引导壳，直接进桌面。"},
 	{"IE 浏览器", "IE 浏览器（命令 220）\n\n"
 				   "内嵌 IE 控件（WebBrowser）的浏览器窗口：地址栏 + 后退 / 前进 / 停止 / 刷新 / 主页 / 转到。\n"
 				   "输入不带协议的地址会自动补 https://；输入带空格的词会走 Bing 搜索。\n"
@@ -25392,7 +25426,7 @@ static void HostApiInit() {
 	g_hostApi.Log = HostLogText;
 	g_hostApi.IniGet = HostIniGet;
 	g_hostApi.desktop = g_hDesktop;
-	g_hostApi.version = "3.1.0.118";
+	g_hostApi.version = "3.1.0.119";
 	g_hostApiReady = true;
 }
 
@@ -30837,6 +30871,11 @@ bool multi = IniGetInt("display", "MultiMonitor", 1) != 0;
 
 	 SWP_NOZORDER | SWP_NOACTIVATE);
 	}
+	// 启动先过 MS-DOS 风格命令行：输 win 才进桌面（复刻 3.x 必须从 DOS 引导的历史行为）；
+	// 直通参数（屏保 / 重置 / 打开文件 / pdf / html）不弹引导壳，直接进桌面。
+	if (!bootSaver && !bootReset && bootOpen.empty() && cliPdfSrc.empty() && cliHtmlSrc.empty())
+		RunBootDOSShell();
+
 	ShowWindow(g_hDesktop, nCmdShow);
 	// 从最小化的父进程（控制台/脚本）启动时会继承 SW_SHOWMINIMIZED，桌面一上来就是 -32000，
 	// 这里统一按正常窗口显示，免得用户看到“点开没反应”
@@ -31589,6 +31628,7 @@ static int W31AppTypeOfWindow(HWND h) {
 	if (!strcmp(cls, "Win31Terminal")) return APP_TERMINAL;
 	if (!strcmp(cls, "Win31FileMan")) return APP_FILEMAN;
 	if (!strcmp(cls, "Win31CtrlPanel")) return APP_CONTROL;
+	if (!strcmp(cls, "Win31FredOS")) return APP_FREDOS;
 	return -1;
 }
 
@@ -31837,6 +31877,245 @@ LRESULT CALLBACK W31ItemPropProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 		return DefWindowProc(hWnd, msg, wParam, lParam);
 	}
 	return 0;
+}
+
+// ==================== #14 极简文本控制台：DOS 引导壳 / FredOS 共用 ====================
+#define WM_MINI_DONE (WM_APP + 21)
+
+struct MiniData {
+	HWND hEdit;
+	WNDPROC oldEditProc;
+	int promptPos;
+	COLORREF fg;
+	COLORREF bgColor;
+	HBRUSH bg;
+	HFONT font;
+	int mode;          // 0 = DOS 引导壳，1 = FredOS 文本系统
+	bool finished;
+};
+
+static void MiniAppend(HWND hEdit, const char* text) {
+	SendMessageA(hEdit, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
+	SendMessageA(hEdit, EM_REPLACESEL, FALSE, (LPARAM)text);
+	SendMessageA(hEdit, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
+	SendMessageA(hEdit, EM_SCROLLCARET, 0, 0);
+}
+
+static void MiniPrompt(MiniData* d) {
+	const char* p = (d->mode == 1) ? "fredos> " : "C:\\> ";
+	MiniAppend(d->hEdit, p);
+	d->promptPos = GetWindowTextLengthA(d->hEdit);
+}
+
+static std::string MiniUpper(const std::string& s) {
+	std::string r = s;
+	for (size_t i = 0; i < r.size(); i++) r[i] = (char)toupper((unsigned char)r[i]);
+	return r;
+}
+
+static void MiniDispatch(HWND hWnd, MiniData* d, std::string cmd) {
+	// 去掉首尾空白与回车换行
+	size_t a = cmd.find_first_not_of(" \t\r\n");
+	size_t b = cmd.find_last_not_of(" \t\r\n");
+	if (a == std::string::npos) cmd.clear(); else cmd = cmd.substr(a, b - a + 1);
+	std::string up = MiniUpper(cmd);
+
+	if (d->mode == 0) {   // ---- MS-DOS 风格引导壳 ----
+		if (up == "WIN") {
+			MiniAppend(d->hEdit, "\r\n正在启动 Windows 3.1...\r\n");
+			d->finished = true;
+			PostMessageA(hWnd, WM_MINI_DONE, 0, 0);
+			return;
+		} else if (up == "VER") {
+			MiniAppend(d->hEdit, "MS-DOS 版本 6.22\r\n");
+		} else if (up == "DIR") {
+			MiniAppend(d->hEdit,
+				"驱动器 C 中的磁盘没有卷标\r\n"
+				"序列号: 1234-5678\r\n\r\n"
+				"C:\\ 目录\r\n\r\n"
+				"WIN31    <DIR>\r\n"
+				"WINDOWS  <DIR>\r\n"
+				"BORLAND  <DIR>\r\n"
+				"AUTOEXEC BAT     128\r\n"
+				"CONFIG   SYS      64\r\n\r\n");
+		} else if (up == "HELP" || up == "?") {
+			MiniAppend(d->hEdit,
+				"可用命令:\r\n"
+				"  WIN   启动 Windows 3.1 桌面\r\n"
+				"  VER   显示 DOS 版本号\r\n"
+				"  DIR   显示目录\r\n"
+				"  HELP  显示本帮助\r\n"
+				"  CLS   清屏\r\n"
+				"  EXIT  退出程序\r\n\r\n");
+		} else if (up == "CLS") {
+			SetWindowTextA(d->hEdit, "");
+		} else if (up == "EXIT") {
+			PostQuitMessage(0);
+			return;
+		} else if (!cmd.empty()) {
+			MiniAppend(d->hEdit, "Bad command or file name\r\n");
+		}
+	} else {              // ---- FredOS 16 位文本小系统 ----
+		if (up == "HELP" || up == "?") {
+			MiniAppend(d->hEdit,
+				"FredOS 0.1 —— 16-bit hobby OS\r\n"
+				"命令: HELP  VER  DIR  CLEAR  EXIT\r\n\r\n");
+		} else if (up == "VER") {
+			MiniAppend(d->hEdit, "FredOS 0.1 (16-bit, boot sector)\r\n");
+		} else if (up == "DIR") {
+			MiniAppend(d->hEdit, "(无文件)\r\n");
+		} else if (up == "CLEAR" || up == "CLS") {
+			SetWindowTextA(d->hEdit, "");
+		} else if (up == "EXIT") {
+			PostMessageA(hWnd, WM_CLOSE, 0, 0);
+			return;
+		} else if (!cmd.empty()) {
+			MiniAppend(d->hEdit, "Work in Progress\r\n");
+		}
+	}
+}
+
+static void MiniDoEnter(HWND hWnd, MiniData* d) {
+	int len = GetWindowTextLengthA(d->hEdit);
+	std::string text;
+	text.resize(len);
+	if (len > 0) GetWindowTextA(d->hEdit, &text[0], len + 1);
+	int p = (d->promptPos <= len) ? d->promptPos : 0;
+	std::string cmd = text.substr(p);
+	MiniAppend(d->hEdit, "\r\n");
+	MiniDispatch(hWnd, d, cmd);
+	if (!d->finished) MiniPrompt(d);
+}
+
+static LRESULT CALLBACK MiniEditProc(HWND hEdit, UINT msg, WPARAM wParam, LPARAM lParam) {
+	HWND hWnd = GetParent(hEdit);
+	MiniData* d = (MiniData*)GetWindowLongPtrA(hWnd, GWLP_USERDATA);
+	switch (msg) {
+		case WM_KEYDOWN:
+			if (wParam == VK_RETURN) {
+				if (d) MiniDoEnter(hWnd, d);
+				return 0;
+			}
+			break;
+		case WM_CHAR:
+			if (wParam == '\r' || wParam == '\n') return 0;
+			break;
+	}
+	if (d && d->oldEditProc) return CallWindowProcA(d->oldEditProc, hEdit, msg, wParam, lParam);
+	return DefWindowProcA(hEdit, msg, wParam, lParam);
+}
+
+static LRESULT CALLBACK MiniCommonProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, int mode) {
+	MiniData* d = (MiniData*)GetWindowLongPtrA(hWnd, GWLP_USERDATA);
+	switch (msg) {
+		case WM_CREATE: {
+			d = new MiniData;
+			memset(d, 0, sizeof(MiniData));
+			d->mode = mode;
+			d->finished = false;
+			d->fg = RGB(220, 220, 220);
+			d->bgColor = RGB(0, 0, 0);
+			d->bg = CreateSolidBrush(d->bgColor);
+			d->font = CreateFont(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+				DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+				CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Courier New");
+			SetWindowLongPtrA(hWnd, GWLP_USERDATA, (LONG_PTR)d);
+
+			RECT rect;
+			GetClientRect(hWnd, &rect);
+			d->hEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
+				WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL |
+				WS_VSCROLL | ES_WANTRETURN | ES_NOHIDESEL,
+				4, 4, rect.right - 8, rect.bottom - 8, hWnd, (HMENU)100, g_hInst, NULL);
+			SendMessage(d->hEdit, WM_SETFONT, (WPARAM)d->font, TRUE);
+			d->oldEditProc = (WNDPROC)SetWindowLongPtrA(d->hEdit, GWLP_WNDPROC, (LONG_PTR)MiniEditProc);
+
+			if (mode == 0) {
+				MiniAppend(d->hEdit,
+					"MS-DOS 6.22  [Win31Desktop 模拟器]\r\n"
+					"(C) 版权所有 Microsoft Corp.\r\n\r\n"
+					"键入 win 启动 Windows 3.1。\r\n\r\n");
+			} else {
+				MiniAppend(d->hEdit,
+					"-=FredOS=-\r\n"
+					"Work in Progress\r\n\r\n");
+			}
+			MiniPrompt(d);
+			SetFocus(d->hEdit);
+			break;
+		}
+		case WM_SIZE: {
+			RECT rect;
+			GetClientRect(hWnd, &rect);
+			if (d && d->hEdit) SetWindowPos(d->hEdit, NULL, 4, 4, rect.right - 8, rect.bottom - 8, SWP_NOZORDER);
+			break;
+		}
+		case WM_CTLCOLOREDIT: {
+			if (d) {
+				SetTextColor((HDC)wParam, d->fg);
+				SetBkColor((HDC)wParam, d->bgColor);
+				return (LRESULT)d->bg;
+			}
+			return (LRESULT)GetStockObject(BLACK_BRUSH);
+		}
+		case WM_CTLCOLORSTATIC: {
+			if (d) {
+				SetTextColor((HDC)wParam, d->fg);
+				SetBkColor((HDC)wParam, d->bgColor);
+				return (LRESULT)d->bg;
+			}
+			return (LRESULT)GetStockObject(BLACK_BRUSH);
+		}
+		case WM_DESTROY: {
+			if (d) {
+				if (d->bg) DeleteObject(d->bg);
+				if (d->font) DeleteObject(d->font);
+				SetWindowLongPtrA(hWnd, GWLP_USERDATA, 0);
+				if (mode == 1) {
+					for (auto it = g_appWindows.begin(); it != g_appWindows.end(); ++it) {
+						if (*it == hWnd) { g_appWindows.erase(it); break; }
+					}
+				}
+				delete d;
+			}
+			break;
+		}
+		default:
+			return DefWindowProc(hWnd, msg, wParam, lParam);
+	}
+	return 0;
+}
+
+LRESULT CALLBACK FredOSWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+	return MiniCommonProc(hWnd, msg, wParam, lParam, 1);
+}
+
+LRESULT CALLBACK BootDOSWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+	return MiniCommonProc(hWnd, msg, wParam, lParam, 0);
+}
+
+// DOS 引导壳：模态消息循环，直到输入 win（或退出）
+static void RunBootDOSShell() {
+	HWND h = CreateWindowExA(0, "Win31BootDOS", "MS-DOS",
+		WS_POPUP | WS_THICKFRAME,
+		0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
+		NULL, NULL, g_hInst, NULL);
+	if (!h) return;
+	ShowWindow(h, SW_SHOW);
+	UpdateWindow(h);
+	MiniData* d = (MiniData*)GetWindowLongPtrA(h, GWLP_USERDATA);
+	MSG msg;
+	while (true) {
+		while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
+			if (msg.message == WM_QUIT) return;
+			TranslateMessage(&msg);
+			DispatchMessageA(&msg);
+		}
+		d = (MiniData*)GetWindowLongPtrA(h, GWLP_USERDATA);
+		if (d && d->finished) break;
+		Sleep(5);
+	}
+	DestroyWindow(h);
 }
 
 static void W31RegisterPart09Classes(HINSTANCE hi) {
