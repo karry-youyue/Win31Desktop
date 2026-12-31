@@ -556,7 +556,7 @@ LRESULT CALLBACK InputDlgWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK IEWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK FredOSWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK BootDOSWndProc(HWND, UINT, WPARAM, LPARAM);
-static void RunBootDOSShell();
+static bool RunBootDOSShell();
 // ======================== 辅助函数 ========================
 void Draw3DRect(HDC hdc, RECT* rect, bool raised);
 HWND CreateApplication(int appType, HWND parent, int x, int y, int w, int h);
@@ -30786,56 +30786,25 @@ empty() || !cliHtmlSrc.empty()) {
 HANDLE hSingle = CreateMutexA(NULL, FALSE, "Win31Desktop_SingleInstance_Mutex");
 
 	if (hSingle && GetLastError() == ERROR_ALREADY_EXISTS) {
-
-	HWND prev = FindWindowA(DESKTOP_CLASS, NULL);
-
-		if (prev) {
-
-		if (!bootOpen.empty()) {
-
-	FILE* f = fopen("D:\\win3.1\\OPENREQ.TXT", "wb");
-
-		if (f) {
-
-		fputs(bootOpen.c_str(), f);
-
-	fclose(f);
-
-		}
-
-		BOOL ok = PostMessageA(prev, WM_APP + 99, 0, 0);
-
-		FILE* bf2 = fopen("D:\\win3.1\\BOOT.LOG", "ab");
-
-		if (bf2) {
-
-		fprintf(bf2, "forward: prev=0x%p posted=%d err=%lu\r\n",
-
-		(void*)prev, ok ? 1 : 0, GetLastError());
-
-	fclose(bf2);
-
-		}
-
-	}
-
-	ShowWindow(prev, SW_RESTORE);
-
-	SetForegroundWindow(prev);
-
-		}
- else {
-
-		FILE* bf3 = fopen("D:\\win3.1\\BOOT.LOG", "ab");
-
-	if (bf3) { fprintf(bf3, "forward: 找不到正在运行的桌面窗口\r\n");
- fclose(bf3);
- }
-
-		}
-
+	// 仍在 DOS 引导壳阶段：把引导壳窗口唤到前台，而不是把隐藏的桌面亮出来
+	HWND bootPrev = FindWindowA("Win31BootDOS", NULL);
+	if (bootPrev) {
+		ShowWindow(bootPrev, SW_SHOW);
+		SetForegroundWindow(bootPrev);
 		return 0;
-
+	}
+	HWND prev = FindWindowA(DESKTOP_CLASS, NULL);
+	if (prev) {
+		if (!bootOpen.empty()) {
+			FILE* f = fopen("D:////win3.1////OPENREQ.TXT", "wb");
+			if (f) { fputs(bootOpen.c_str(), f); fclose(f); }
+			PostMessageA(prev, WM_APP + 99, 0, 0);
+		}
+		ShowWindow(prev, SW_RESTORE);
+		SetForegroundWindow(prev);
+		return 0;
+	}
+	// 既没有桌面也没有引导壳：视为上次异常残留的僵尸实例，继续正常启动
 	}
 	}
 	// 高 DPI：按显示器 DPI 真实绘制，避免系统拉伸造成的模糊；老系统退回系统级感知
@@ -30936,7 +30905,7 @@ CreateWindowEx(0, DESKTOP_CLASS, "Windows 3.1 桌面模拟器",
 	// 启动先过 MS-DOS 风格命令行：输 win 才进桌面（复刻 3.x 必须从 DOS 引导的历史行为）；
 	// 直通参数（屏保 / 重置 / 打开文件 / pdf / html）不弹引导壳，直接进桌面。
 	if (!bootSaver && !bootReset && bootOpen.empty() && cliPdfSrc.empty() && cliHtmlSrc.empty())
-		RunBootDOSShell();
+		if (!RunBootDOSShell()) return 0;
 
 	ShowWindow(g_hDesktop, nCmdShow);
 	// 从最小化的父进程（控制台/脚本）启动时会继承 SW_SHOWMINIMIZED，桌面一上来就是 -32000，
@@ -31954,6 +31923,7 @@ struct MiniData {
 	HFONT font;
 	int mode;          // 0 = DOS 引导壳，1 = FredOS 文本系统
 	bool finished;
+	bool quitApp;      // DOS 引导壳里输入 EXIT：直接退出程序，不启动桌面
 };
 
 static void MiniAppend(HWND hEdit, const char* text) {
@@ -32012,6 +31982,8 @@ static void MiniDispatch(HWND hWnd, MiniData* d, std::string cmd) {
 		} else if (up == "CLS") {
 			SetWindowTextA(d->hEdit, "");
 		} else if (up == "EXIT") {
+			d->finished = true;
+			d->quitApp = true;
 			PostQuitMessage(0);
 			return;
 		} else if (!cmd.empty()) {
@@ -32040,13 +32012,32 @@ static void MiniDispatch(HWND hWnd, MiniData* d, std::string cmd) {
 static void MiniDoEnter(HWND hWnd, MiniData* d) {
 	int len = GetWindowTextLengthA(d->hEdit);
 	std::string text;
-	text.resize(len);
+	text.resize(len + 1);
 	if (len > 0) GetWindowTextA(d->hEdit, &text[0], len + 1);
+	text.resize(len);
 	int p = (d->promptPos <= len) ? d->promptPos : 0;
 	std::string cmd = text.substr(p);
 	MiniAppend(d->hEdit, "\r\n");
 	MiniDispatch(hWnd, d, cmd);
 	if (!d->finished) MiniPrompt(d);
+}
+
+// 编辑区里 promptPos 之前是已输出的历史内容，禁止光标进入或删除这段前缀
+static void MiniClampSelection(HWND hEdit, MiniData* d) {
+	if (!d || d->promptPos < 0) return;
+	DWORD sel = (DWORD)SendMessageA(hEdit, EM_GETSEL, 0, 0);
+	int s = LOWORD(sel), e = HIWORD(sel);
+	if (s < d->promptPos) {
+		if (e < d->promptPos) e = d->promptPos;
+		SendMessageA(hEdit, EM_SETSEL, d->promptPos, e);
+	}
+}
+
+static bool MiniAtPromptStart(HWND hEdit, MiniData* d) {
+	if (!d) return false;
+	DWORD sel = (DWORD)SendMessageA(hEdit, EM_GETSEL, 0, 0);
+	int s = LOWORD(sel), e = HIWORD(sel);
+	return s == e && s <= d->promptPos;
 }
 
 static LRESULT CALLBACK MiniEditProc(HWND hEdit, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -32058,12 +32049,39 @@ static LRESULT CALLBACK MiniEditProc(HWND hEdit, UINT msg, WPARAM wParam, LPARAM
 				if (d) MiniDoEnter(hWnd, d);
 				return 0;
 			}
+			if (d) MiniClampSelection(hEdit, d);
+			if (d && wParam == VK_BACK && MiniAtPromptStart(hEdit, d)) {
+				MessageBeep(MB_OK);
+				return 0;
+			}
 			break;
 		case WM_CHAR:
 			if (wParam == '\r' || wParam == '\n') return 0;
+			if (d) {
+				MiniClampSelection(hEdit, d);
+				if (wParam == '\b' && MiniAtPromptStart(hEdit, d)) return 0;
+			}
+			break;
+		case WM_CUT:
+		case WM_PASTE:
+		case WM_CLEAR:
+			if (d) MiniClampSelection(hEdit, d);
+			break;
+		case WM_LBUTTONDOWN:
+		case WM_LBUTTONDBLCLK:
+			if (d && d->oldEditProc) {
+				LRESULT r = CallWindowProcA(d->oldEditProc, hEdit, msg, wParam, lParam);
+				MiniClampSelection(hEdit, d);
+				return r;
+			}
 			break;
 	}
-	if (d && d->oldEditProc) return CallWindowProcA(d->oldEditProc, hEdit, msg, wParam, lParam);
+	if (d && d->oldEditProc) {
+		LRESULT r = CallWindowProcA(d->oldEditProc, hEdit, msg, wParam, lParam);
+		// 方向键 / Home / End 等移动光标后同样不能落进历史前缀里
+		if (msg == WM_KEYDOWN) MiniClampSelection(hEdit, d);
+		return r;
+	}
 	return DefWindowProcA(hEdit, msg, wParam, lParam);
 }
 
@@ -32075,6 +32093,7 @@ static LRESULT CALLBACK MiniCommonProc(HWND hWnd, UINT msg, WPARAM wParam, LPARA
 			memset(d, 0, sizeof(MiniData));
 			d->mode = mode;
 			d->finished = false;
+			d->quitApp = false;
 			d->fg = RGB(220, 220, 220);
 			d->bgColor = RGB(0, 0, 0);
 			d->bg = CreateSolidBrush(d->bgColor);
@@ -32156,28 +32175,33 @@ LRESULT CALLBACK BootDOSWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPara
 	return MiniCommonProc(hWnd, msg, wParam, lParam, 0);
 }
 
-// DOS 引导壳：模态消息循环，直到输入 win（或退出）
-static void RunBootDOSShell() {
+// DOS 引导壳：模态消息循环，直到输入 win（返回 true 启动桌面）或 EXIT（返回 false 直接退出）
+static bool RunBootDOSShell() {
 	HWND h = CreateWindowExA(0, "Win31BootDOS", "MS-DOS",
 		WS_POPUP | WS_THICKFRAME,
 		0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
 		NULL, NULL, g_hInst, NULL);
-	if (!h) return;
+	if (!h) return true;
 	ShowWindow(h, SW_SHOW);
 	UpdateWindow(h);
 	MiniData* d = (MiniData*)GetWindowLongPtrA(h, GWLP_USERDATA);
 	MSG msg;
+	bool launch = true;
 	while (true) {
 		while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
-			if (msg.message == WM_QUIT) return;
+			if (msg.message == WM_QUIT) {
+				DestroyWindow(h);
+				return false;
+			}
 			TranslateMessage(&msg);
 			DispatchMessageA(&msg);
 		}
 		d = (MiniData*)GetWindowLongPtrA(h, GWLP_USERDATA);
-		if (d && d->finished) break;
+		if (d && d->finished) { launch = !d->quitApp; break; }
 		Sleep(5);
 	}
 	DestroyWindow(h);
+	return launch;
 }
 
 static void W31RegisterPart09Classes(HINSTANCE hi) {

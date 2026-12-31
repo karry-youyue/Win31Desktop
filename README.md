@@ -17,7 +17,7 @@ Windows 3.1 桌面模拟器 —— Win32 + GDI 全手绘，C++17，单文件源�
 编译（ mingw-w64 + WebView2 SDK 头文件）：
 
 ```bash
-g++ Win31Desktop.cpp -o Win31Desktop.exe -std=c++17 -municode -mwindows \
+g++ Win31Desktop.cpp -o Win31Desktop.exe -std=c++17 -mwindows \
     -fexec-charset=GBK -I <WebView2 SDK 的 include 目录> \
     -lgdi32 -luser32 -lcomdlg32 -lgdiplus -lcomctl32 -lws2_32 -lwinmm \
     -lole32 -luuid -lurlmon -lshell32 -ladvapi32 -lcrypt32
@@ -29,6 +29,7 @@ g++ Win31Desktop.cpp -o Win31Desktop.exe -std=c++17 -municode -mwindows \
 
 | 版本 | 内容 |
 |---|---|
+| 3.1.0.121 | 修复批：DOS 引导壳输入 exit 误启动桌面（改为直接退出程序）；引导壳内退格 / 删除 / 剪切 / 粘贴 / 鼠标点击 / 全选替换不再能改掉已输出的提示符和历史内容；单实例检测在僵尸进程占用互斥体时不再静默退出，引导壳阶段重复启动改为把引导壳唤到前台。README 编译命令去掉 -municode（程序入口是 WinMain） |
 | 3.1.0.120 | 观众建议批：开机先以 640×480 / 16 色 VGA 最小模式起步并居中；控制面板新增「显示」页，可选 640×480 / 800×600 / 1024×768 与 16 / 256 色，配置写回 INI；F1 帮助新增条目。网页分支本轮未改动 |
 | 3.1.0.119 | 观众建议批：开机先过 MS-DOS 风格命令行（输 `win` 才进桌面，复刻 3.x 引导方式）；附件组新增 FredOS 16 位教学系统独立文本窗口；两项写进 F1 帮助；命令行前缀截取异常修复。网页分支本轮未改动 |
 | 3.1.0.118 | 主体版本号对齐网页分支 `web.18`：`.rc` 的 FILEVERSION 与 `hostApi.version` 统一到 3.1.0.118，重编译零警告；网页分支同批发布并把助记符与全键盘可达、GDI/USER 等价计量、系统信息硬件、媒体播放器、录音机、宏条件分支、全局状态表补齐到与主体一致 |
